@@ -12,8 +12,9 @@
 <meta property="og:description" content="南京南站每日经停车次、到发时刻、站台、车底与计划交路查询。">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://miaoda.feishu.cn">
+<link rel="preconnect" href="https://sf3-scmcdn-cn.feishucdn.com" crossorigin>
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap">
-<link rel="stylesheet" href="./assets/app.css?v=f3cb0fca91">
+<link rel="stylesheet" href="./assets/app.css?v=1b37b0378a">
 </head>
 <body>
 <a class="skip-link" href="#results">跳到车次列表</a>
@@ -89,7 +90,8 @@
         <div class="field station-query-field">
           <label for="stationQuery">车站</label>
           <div class="search-input-wrap">
-            <input class="text-filter-input" id="stationQuery" type="search" placeholder="搜索经停站" autocomplete="off" aria-label="搜索经停某站的车次">
+            <input class="text-filter-input" id="stationQuery" type="search" placeholder="搜索经停站" autocomplete="off" aria-label="搜索经停某站的车次" aria-autocomplete="list" aria-controls="stationSuggestMenu" aria-expanded="false">
+            <div class="station-suggest-menu" id="stationSuggestMenu" role="listbox" aria-label="经停站建议" hidden></div>
           </div>
         </div>
 
@@ -105,7 +107,7 @@
                 <span>选择路局</span>
                 <button type="button" class="time-menu-close" id="bureauMenuClose">完成</button>
               </div>
-              <input class="station-search" id="bureauSearch" placeholder="输入路局名" aria-label="搜索路局" autocomplete="off">
+              <input class="station-search" id="bureauSearch" placeholder="搜索路局名" aria-label="搜索路局名" autocomplete="off">
               <div class="time-picker">
                 <div class="station-list" id="bureauList"></div>
                 <div class="time-scroll" data-scroll="bureauList" aria-hidden="true"><span class="time-scroll-thumb"></span></div>
@@ -339,10 +341,10 @@
   </div>
 </dialog>
 
-<script id="dataPackage" src="./DATA_20261219.js?v=6e050694"></script>
+<script id="dataPackage" src="./DATA_20261219.js?v=a281c442"></script>
 <script>
 const DATA = window.__PAGE_DATA__;
 </script>
-<script src="./assets/app.js?v=f3cb0fca91"></script>
+<script src="./assets/app.js?v=1b37b0378a"></script>
 </body>
 </html>
