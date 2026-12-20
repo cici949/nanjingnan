@@ -55,11 +55,70 @@
   const minuteList = $("minuteList");
   const bureauList = $("bureauList");
   const platformList = $("platformList");
+  const stationSuggestMenu = $("stationSuggestMenu");
+  const BUREAU_ORDER = ["哈尔滨局", "沈阳局", "北京局", "太原局", "呼和浩特局", "郑州局", "武汉局", "西安局", "济南局", "上海局", "南昌局", "广州局", "南宁局", "成都局", "昆明局", "兰州局", "乌鲁木齐局", "青藏"];
+
+  function bureauShort(name) {
+    return String(name || "").replace(/集团$/g, "").trim();
+  }
 
   function allBureaus() {
     const values = [];
-    TRAINS.forEach((t) => { if (t.bureauName && !values.includes(t.bureauName)) values.push(t.bureauName); });
-    return values.sort((a, b) => a.localeCompare(b, "zh-CN"));
+    TRAINS.forEach((t) => {
+      const name = bureauShort(t.bureauName);
+      if (name && !values.includes(name)) values.push(name);
+    });
+    return values.sort((a, b) => {
+      const ia = BUREAU_ORDER.indexOf(a);
+      const ib = BUREAU_ORDER.indexOf(b);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return a.localeCompare(b, "zh-CN");
+    });
+  }
+
+  function allStations() {
+    const counts = new Map();
+    TRAINS.forEach((train) => {
+      const stations = Array.isArray(train.stopStations) && train.stopStations.length ? train.stopStations : [train.origin, "南京南", train.destination].filter(Boolean);
+      stations.forEach((name) => {
+        if (!name) return;
+        counts.set(name, (counts.get(name) || 0) + 1);
+      });
+    });
+    return Array.from(counts.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "zh-CN"));
+  }
+
+  function renderStationSuggestions() {
+    if (!stationSuggestMenu) return;
+    const keyword = String(state.stationQuery || "").trim();
+    if (!keyword) {
+      stationSuggestMenu.hidden = true;
+      stationSuggestMenu.innerHTML = "";
+      $("stationQuery").setAttribute("aria-expanded", "false");
+      return;
+    }
+    const matches = allStations().filter((item) => item.name.includes(keyword));
+    if (!matches.length) {
+      stationSuggestMenu.hidden = true;
+      stationSuggestMenu.innerHTML = "";
+      $("stationQuery").setAttribute("aria-expanded", "false");
+      return;
+    }
+    stationSuggestMenu.innerHTML = matches.map((item) => `<button type="button" class="station-suggest-option" role="option" data-station="${esc(item.name)}"><span class="suggest-name">${esc(item.name)}</span><span class="suggest-count">${item.count} 趟</span></button>`).join("");
+    stationSuggestMenu.hidden = false;
+    $("stationQuery").setAttribute("aria-expanded", "true");
+    stationSuggestMenu.querySelectorAll("button").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        state.stationQuery = button.dataset.station;
+        $("stationQuery").value = state.stationQuery;
+        stationSuggestMenu.hidden = true;
+        $("stationQuery").setAttribute("aria-expanded", "false");
+        render();
+      });
+    });
   }
 
   function allPlatforms() {
@@ -133,7 +192,24 @@
     if (except !== "prefix") closeTrainPrefixMenu();
   }
 
+  function layoutDateMenu() {
+    const dateField = $("dateField");
+    const stationField = document.querySelector(".station-query-field");
+    const dateMenu = $("dateMenu");
+    if (!dateField || !dateMenu) return;
+    const minWidth = 206;
+    const d = dateField.getBoundingClientRect();
+    const s = stationField ? stationField.getBoundingClientRect() : null;
+    const visible = s && s.width > 0 && getComputedStyle(stationField).display !== "none";
+    const mobile = window.innerWidth <= 720;
+    const sameRow = visible && !mobile && Math.abs((s.top + s.height / 2) - (d.top + d.height / 2)) < 24;
+    const combined = sameRow ? Math.round(s.right - d.left) : 0;
+    const width = d.width >= minWidth ? Math.round(d.width) : (combined || minWidth);
+    dateMenu.style.width = Math.max(minWidth, width) + "px";
+  }
+
   function renderDateMenu() {
+    layoutDateMenu();
     const dates = TAGS.map((tag) => ({ tag, iso: tagToIso(tag), label: tagLabel(tag) })).sort((a, b) => a.tag.localeCompare(b.tag));
     const months = [];
     dates.forEach((d) => { const m = d.iso.slice(0, 7); if (!months.includes(m)) months.push(m); });
@@ -209,7 +285,7 @@
     if (!state.trainTypes.has(train.type)) return false;
     if (!state.stopTypes.has(stopStatus(train))) return false;
     if (!trainNoMatch(train)) return false;
-    if (state.bureau !== "ALL" && train.bureauName !== state.bureau) return false;
+    if (state.bureau !== "ALL" && bureauShort(train.bureauName) !== state.bureau) return false;
     if (state.platform !== "ALL" && String(train.platform || "") !== String(state.platform)) return false;
     const q = state.stationQuery.trim();
     if (q) {
@@ -333,7 +409,7 @@
           <div class="card-platform${train.platform ? "" : " unknown"}">${platformText(train)}</div>
         </div>
         <div class="card-meta">
-          <span class="meta-item"><span class="meta-k">路局</span><span class="meta-v">${esc(train.bureauName || "待公布")}</span></span>
+          <span class="meta-item"><span class="meta-k">路局</span><span class="meta-v">${esc(bureauShort(train.bureauName) || "待公布")}</span></span>
           <span class="meta-item"><span class="meta-k">${prev}</span></span>
           <span class="meta-item"><span class="meta-k">${next}</span></span>
         </div>
@@ -508,7 +584,7 @@
     $("drawerMeta").innerHTML = [
       ["站台", train.platform ? `${train.platform} 站台` : "待公布"],
       ["检票口", train.wicket || "待公布"],
-      ["路局", train.bureauName || "待公布"],
+      ["路局", bureauShort(train.bureauName) || "待公布"],
       ["上一站", train.prevStation || (train.role === "origin" ? "始发站" : "待补全")],
       ["下一站", train.nextStation || (train.role === "dest" ? "终到站" : "待补全")],
       ["车型", (train.referenceModels || []).join(" / ") || "待公布"]
@@ -571,6 +647,7 @@
     state.trainPrefix = "G";
     state.trainNumber = "";
     $("stationQuery").value = "";
+    if (stationSuggestMenu) { stationSuggestMenu.hidden = true; stationSuggestMenu.innerHTML = ""; }
     $("bureauSearch").value = "";
     $("bureauLabel").textContent = "全部路局";
     $("platformLabel").textContent = "全部站台";
@@ -588,7 +665,9 @@
   }
 
   function bindEvents() {
-    $("stationQuery").addEventListener("input", (e) => { state.stationQuery = e.target.value; render(); });
+    $("stationQuery").addEventListener("input", (e) => { state.stationQuery = e.target.value; renderStationSuggestions(); render(); });
+    $("stationQuery").addEventListener("focus", () => { if (String($("stationQuery").value || "").trim()) renderStationSuggestions(); });
+    $("stationQuery").addEventListener("keydown", (e) => { if (e.key === "Escape") { if (stationSuggestMenu) stationSuggestMenu.hidden = true; $("stationQuery").blur(); } });
     $("resetBtn").addEventListener("click", resetAll);
     $("emptyReset").addEventListener("click", resetAll);
     $("emptyDirect").addEventListener("click", () => { if ($("emptyDirect").dataset.code) openDrawer($("emptyDirect").dataset.code); });
@@ -672,12 +751,14 @@
     $("list").addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== " ") return; const card = e.target.closest(".train-card"); if (card) { e.preventDefault(); openDrawer(card.dataset.code); } });
     $("nextBoard").addEventListener("click", (e) => { const btn = e.target.closest(".next-item"); if (btn) openDrawer(btn.dataset.code); });
     $("drawerClose").addEventListener("click", closeDrawer);
+    window.addEventListener("resize", () => { if (!$("dateMenu").hidden) layoutDateMenu(); });
     document.addEventListener("click", (e) => {
       if (!e.target.closest(".date-field")) closeDateMenu();
       if (!e.target.closest(".platform-field")) closePlatformMenu();
       if (!e.target.closest(".bureau-field")) closeBureauMenu();
       if (!e.target.closest(".time-field")) closeTimeMenu();
       if (!e.target.closest(".train-prefix-picker")) closeTrainPrefixMenu();
+      if (!e.target.closest(".station-query-field") && stationSuggestMenu) { stationSuggestMenu.hidden = true; $("stationQuery").setAttribute("aria-expanded", "false"); }
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeAllMenus(); if ($("drawer").classList.contains("open")) closeDrawer(); } });
 
