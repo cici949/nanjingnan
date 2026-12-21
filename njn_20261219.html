@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://miaoda.feishu.cn">
 <link rel="preconnect" href="https://sf3-scmcdn-cn.feishucdn.com" crossorigin>
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap">
-<link rel="stylesheet" href="./assets/app.css?v=1b37b0378a">
+<link rel="stylesheet" href="./assets/app.css?v=6817e68ee7">
 </head>
 <body>
 <a class="skip-link" href="#results">跳到车次列表</a>
@@ -90,8 +90,14 @@
         <div class="field station-query-field">
           <label for="stationQuery">车站</label>
           <div class="search-input-wrap">
-            <input class="text-filter-input" id="stationQuery" type="search" placeholder="搜索经停站" autocomplete="off" aria-label="搜索经停某站的车次" aria-autocomplete="list" aria-controls="stationSuggestMenu" aria-expanded="false">
-            <div class="station-suggest-menu" id="stationSuggestMenu" role="listbox" aria-label="经停站建议" hidden></div>
+            <input class="text-filter-input" id="stationQuery" type="search" placeholder="搜索经停站" autocomplete="off" aria-label="搜索经停站" aria-autocomplete="list" aria-controls="stationSuggestMenu" aria-expanded="false">
+            <button type="button" class="station-clear" id="stationClear" aria-label="清空经停站" hidden><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4 4 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+            <div class="station-suggest-menu" id="stationSuggestMenu" hidden>
+              <div class="time-picker">
+                <div class="station-list station-suggest-list" id="stationSuggestList" role="listbox" aria-label="经停站建议"></div>
+                <div class="time-scroll" data-scroll="stationSuggestList" aria-hidden="true"><span class="time-scroll-thumb"></span></div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -345,6 +351,6 @@
 <script>
 const DATA = window.__PAGE_DATA__;
 </script>
-<script src="./assets/app.js?v=1b37b0378a"></script>
+<script src="./assets/app.js?v=6817e68ee7"></script>
 </body>
 </html>
