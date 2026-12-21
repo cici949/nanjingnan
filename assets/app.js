@@ -21,6 +21,9 @@
     selected: null
   };
   let timeTarget = "start";
+  let timeHour = 0;
+  let timeMinute = 0;
+  let timeRenderTimer = null;
   let dateDraftYear = DATE ? Number(DATE.slice(0, 4)) : new Date().getFullYear();
   let dateDraftMonth = DATE ? Number(DATE.slice(5, 7)) : new Date().getMonth() + 1;
   let dateDraftDay = DATE ? Number(DATE.slice(8, 10)) : new Date().getDate();
@@ -96,14 +99,7 @@
     $("stationQuery").setAttribute("aria-expanded", "false");
   }
 
-  function updateStationClear() {
-    const input = $("stationQuery");
-    const clear = $("stationClear");
-    if (input && clear) clear.hidden = !String(input.value || "").length;
-  }
-
   function renderStationSuggestions() {
-    updateStationClear();
     if (!stationSuggestMenu || !stationSuggestList) return;
     const keyword = String(state.stationQuery || "").trim();
     if (!keyword) {
@@ -445,69 +441,149 @@
     list.addEventListener("scroll", updateTimeScrollbars, { passive: true });
   }
 
+  function syncTimeLabels() {
+    $("timeStartLabel").textContent = state.start;
+    $("timeEndLabel").textContent = state.end;
+  }
+
+  function scheduleTimeRender() {
+    clearTimeout(timeRenderTimer);
+    timeRenderTimer = setTimeout(() => render(), 80);
+  }
+
+  function buildTimeLists() {
+    const hours = Array.from({ length: 24 }, (_, i) =>
+      `<button type="button" class="time-option" role="option" data-value="${i}">${pad2(i)}</button>`
+    ).join("");
+    const minutes = Array.from({ length: 60 }, (_, i) =>
+      `<button type="button" class="time-option" role="option" data-value="${i}">${pad2(i)}</button>`
+    ).join("");
+    $("hourList").innerHTML = hours;
+    $("minuteList").innerHTML = minutes;
+    $("hourList").querySelectorAll(".time-option").forEach((button) => {
+      button.addEventListener("click", () => {
+        selectTimePart("hour", Number(button.dataset.value));
+        scrollSelectedTime();
+      });
+    });
+    $("minuteList").querySelectorAll(".time-option").forEach((button) => {
+      button.addEventListener("click", () => {
+        selectTimePart("minute", Number(button.dataset.value));
+        scrollSelectedTime();
+      });
+    });
+    bindTimeWheel($("hourList"));
+    bindTimeWheel($("minuteList"));
+    document.querySelectorAll(".time-scroll").forEach(bindTimeScrollbar);
+    window.addEventListener("resize", updateTimeScrollbars);
+  }
+
+  function markTimeOptions() {
+    [$("hourList"), $("minuteList")].forEach((list) => {
+      list.querySelectorAll(".time-option").forEach((button) => {
+        const selected = Number(button.dataset.value) ===
+          (list.id === "hourList" ? timeHour : timeMinute);
+        button.classList.toggle("selected", selected);
+        button.setAttribute("aria-selected", String(selected));
+      });
+    });
+  }
+
   function scrollSelectedTime() {
     [$("hourList"), $("minuteList")].forEach((list) => {
-      const current = (state[timeTarget] || "00:00").split(":");
-      const value = list.id === "hourList" ? current[0] : current[1];
+      const value = list.id === "hourList" ? timeHour : timeMinute;
       const row = list.querySelector(`.time-option[data-value="${value}"]`);
       if (!row) return;
       const top = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
-      list.scrollTop = Math.max(0, Math.min(list.scrollHeight - list.clientHeight, top));
+      list.scrollTop = Math.max(0, Math.min(list.scrollHeight - list.clientHeight, Math.round(top)));
+      list.scrollTop = Math.round(list.scrollTop);
     });
-    updateTimeScrollbars();
   }
 
-  function stepTimePart(part, delta) {
-    const parts = (state[timeTarget] || "00:00").split(":").map(Number);
-    if (part === "hour") parts[0] = Math.max(0, Math.min(23, parts[0] + delta));
-    else parts[1] = Math.max(0, Math.min(59, parts[1] + delta));
-    setTimePart(part, pad2(part === "hour" ? parts[0] : parts[1]));
+  function layoutTimeMenu() {
+    const start = $("timeStartBtn");
+    const end = $("timeEndBtn");
+    const menu = $("timeMenu");
+    if (!start || !end || !menu) return;
+    const range = start.closest(".time-range");
+    if (!range) return;
+    const rr = range.getBoundingClientRect();
+    const sr = start.getBoundingClientRect();
+    const er = end.getBoundingClientRect();
+    const px = (v) => `${Math.round(v * 1000) / 1000}px`;
+    menu.style.left = px(sr.left - rr.left);
+    menu.style.right = "auto";
+    menu.style.width = px(er.right - sr.left);
+  }
+
+  function openTimePicker(kind) {
+    const menu = $("timeMenu");
+    if (!menu.hidden && timeTarget === kind) {
+      closeTimeMenu();
+      return;
+    }
+    closeAllMenus("time");
+    timeTarget = kind;
+    const [h, m] = (state[kind] || "00:00").split(":").map(Number);
+    timeHour = Number.isFinite(h) ? h : 0;
+    timeMinute = Number.isFinite(m) ? m : 0;
+    $("timeMenuTitle").textContent = kind === "start" ? "开始时间" : "结束时间";
+    $("timeStartBtn").classList.toggle("active", kind === "start");
+    $("timeEndBtn").classList.toggle("active", kind === "end");
+    $("timeStartBtn").setAttribute("aria-expanded", String(kind === "start"));
+    $("timeEndBtn").setAttribute("aria-expanded", String(kind === "end"));
+    layoutTimeMenu();
+    menu.hidden = false;
+    markTimeOptions();
+    setTimeout(() => {
+      scrollSelectedTime();
+      updateTimeScrollbars();
+    }, 0);
+  }
+
+  function selectTimePart(part, value) {
+    if (part === "hour") {
+      timeHour = Math.max(0, Math.min(23, value));
+    } else {
+      timeMinute = Math.max(0, Math.min(59, value));
+    }
+    state[timeTarget] = `${pad2(timeHour)}:${pad2(timeMinute)}`;
+    syncTimeLabels();
+    markTimeOptions();
+    scheduleTimeRender();
+  }
+
+  function stepTime(part, delta) {
+    const current = part === "hour" ? timeHour : timeMinute;
+    const next = part === "hour"
+      ? Math.max(0, Math.min(23, current + delta))
+      : Math.max(0, Math.min(59, current + delta));
+    if (next === current) return;
+    selectTimePart(part, next);
     scrollSelectedTime();
   }
 
-  function bindTimeWheel(list, part) {
+  function bindTimeWheel(list) {
+    const part = list.id === "hourList" ? "hour" : "minute";
     let accumulated = 0;
     list.addEventListener("wheel", (event) => {
       if (!event.deltaY) return;
       event.preventDefault();
+      event.stopPropagation();
       accumulated += event.deltaY;
       if (Math.abs(accumulated) < 25) return;
       const direction = accumulated > 0 ? 1 : -1;
       accumulated = 0;
-      const step = part === "minute" ? 5 : 1;
-      stepTimePart(part, direction * step);
+      const rowHeight = list.querySelector(".time-option")?.offsetHeight || 30;
+      const step = part === "minute" ? 3 : 1;
+      const maxTop = list.scrollHeight - list.clientHeight;
+      list.scrollTop = Math.round(Math.max(0, Math.min(maxTop, list.scrollTop + direction * rowHeight * step)));
     }, { passive: false });
     list.addEventListener("keydown", (event) => {
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
       event.preventDefault();
-      stepTimePart(part, event.key === "ArrowDown" ? 1 : -1);
+      stepTime(part, event.key === "ArrowDown" ? 1 : -1);
     });
-  }
-
-  function renderTimePicker() {
-    const parts = (state[timeTarget] || "00:00").split(":");
-    hourList.innerHTML = Array.from({ length: 24 }, (_, h) => {
-      const value = pad2(h);
-      return `<button type="button" class="time-option${value === parts[0] ? " selected" : ""}" data-value="${value}" role="option">${value}</button>`;
-    }).join("");
-    minuteList.innerHTML = Array.from({ length: 60 }, (_, m) => {
-      const value = pad2(m);
-      return `<button type="button" class="time-option${value === parts[1] ? " selected" : ""}" data-value="${value}" role="option">${value}</button>`;
-    }).join("");
-    hourList.querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => { setTimePart("hour", btn.dataset.value); scrollSelectedTime(); }));
-    minuteList.querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => { setTimePart("minute", btn.dataset.value); scrollSelectedTime(); }));
-    setTimeout(() => { scrollSelectedTime(); updateTimeScrollbars(); }, 0);
-  }
-
-  function setTimePart(part, value) {
-    const parts = (state[timeTarget] || "00:00").split(":");
-    if (part === "hour") parts[0] = value; else parts[1] = value;
-    state[timeTarget] = `${parts[0]}:${parts[1]}`;
-    $("timeStartLabel").textContent = state.start;
-    $("timeEndLabel").textContent = state.end;
-    hourList.querySelectorAll("button").forEach((btn) => btn.classList.toggle("selected", btn.dataset.value === parts[0]));
-    minuteList.querySelectorAll("button").forEach((btn) => btn.classList.toggle("selected", btn.dataset.value === parts[1]));
-    render();
   }
 
   function trainNoMatch(train) {
@@ -898,7 +974,6 @@
     state.trainPrefix = "G";
     state.trainNumber = "";
     $("stationQuery").value = "";
-    updateStationClear();
     if (stationSuggestList) stationSuggestList.innerHTML = "";
     closeStationSuggest();
     $("bureauSearch").value = "";
@@ -908,6 +983,8 @@
     $("trainNumber").value = "";
     $("timeStartLabel").textContent = state.start;
     $("timeEndLabel").textContent = state.end;
+    syncTimeLabels();
+    closeTimeMenu();
     document.querySelectorAll("#stopSeg button").forEach((b) => { b.classList.add("active"); b.setAttribute("aria-pressed", "true"); });
     document.querySelectorAll("#trainTypeChips button").forEach((b) => { b.classList.add("active"); b.setAttribute("aria-pressed", "true"); });
     $("sortAscBtn").classList.add("active"); $("sortDescBtn").classList.remove("active");
@@ -918,18 +995,9 @@
   }
 
   function bindEvents() {
-    $("stationQuery").addEventListener("input", (e) => { state.stationQuery = e.target.value; updateStationClear(); renderStationSuggestions(); render(); });
+    $("stationQuery").addEventListener("input", (e) => { state.stationQuery = e.target.value; renderStationSuggestions(); render(); });
     $("stationQuery").addEventListener("focus", () => { if (String($("stationQuery").value || "").trim()) renderStationSuggestions(); });
     $("stationQuery").addEventListener("keydown", (e) => { if (e.key === "Escape") { closeStationSuggest(); $("stationQuery").blur(); } });
-    $("stationClear").addEventListener("click", (e) => {
-      e.stopPropagation();
-      state.stationQuery = "";
-      $("stationQuery").value = "";
-      updateStationClear();
-      renderStationSuggestions();
-      render();
-      $("stationQuery").focus();
-    });
     $("resetBtn").addEventListener("click", resetAll);
     $("emptyReset").addEventListener("click", resetAll);
     $("emptyDirect").addEventListener("click", () => { if ($("emptyDirect").dataset.code) openDrawer($("emptyDirect").dataset.code); });
@@ -1002,29 +1070,18 @@
     $("nowBtn").addEventListener("click", () => {
       if (!isTodayPage()) return;
       const now = new Date();
-      state.start = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      state.start = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
       state.end = "23:59";
-      $("timeStartLabel").textContent = state.start;
-      $("timeEndLabel").textContent = state.end;
+      syncTimeLabels();
+      closeTimeMenu();
       render();
     });
-    $("allDayBtn").addEventListener("click", () => { state.start = "00:00"; state.end = "23:59"; $("timeStartLabel").textContent = state.start; $("timeEndLabel").textContent = state.end; render(); });
+    $("allDayBtn").addEventListener("click", () => { state.start = "00:00"; state.end = "23:59"; syncTimeLabels(); closeTimeMenu(); render(); });
     $("sortAscBtn").addEventListener("click", () => { state.sortOrder = "asc"; $("sortAscBtn").classList.add("active"); $("sortDescBtn").classList.remove("active"); $("sortAscBtn").setAttribute("aria-pressed", "true"); $("sortDescBtn").setAttribute("aria-pressed", "false"); render(); });
     $("sortDescBtn").addEventListener("click", () => { state.sortOrder = "desc"; $("sortDescBtn").classList.add("active"); $("sortAscBtn").classList.remove("active"); $("sortDescBtn").setAttribute("aria-pressed", "true"); $("sortAscBtn").setAttribute("aria-pressed", "false"); render(); });
 
-    const openTime = (target, button) => {
-      timeTarget = target;
-      const open = $("timeMenu").hidden || !button.classList.contains("active");
-      closeAllMenus("time");
-      if (!open) return;
-      $("timeMenuTitle").textContent = target === "start" ? "开始时间" : "结束时间";
-      renderTimePicker();
-      $("timeMenu").hidden = false;
-      button.classList.add("active");
-      button.setAttribute("aria-expanded", "true");
-    };
-    $("timeStartBtn").addEventListener("click", (e) => { e.stopPropagation(); openTime("start", $("timeStartBtn")); });
-    $("timeEndBtn").addEventListener("click", (e) => { e.stopPropagation(); openTime("end", $("timeEndBtn")); });
+    $("timeStartBtn").addEventListener("click", (e) => { e.stopPropagation(); openTimePicker("start"); });
+    $("timeEndBtn").addEventListener("click", (e) => { e.stopPropagation(); openTimePicker("end"); });
     $("timeMenuClose").addEventListener("click", closeTimeMenu);
 
     $("trainPrefixBtn").addEventListener("click", (e) => { e.stopPropagation(); const open = !$("trainPrefixMenu").classList.contains("open"); closeAllMenus("prefix"); $("trainPrefixMenu").classList.toggle("open", open); $("trainPrefixBtn").setAttribute("aria-expanded", String(open)); });
@@ -1043,7 +1100,11 @@
     $("list").addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== " ") return; const card = e.target.closest(".train-card"); if (card) { e.preventDefault(); openDrawer(card.dataset.code); } });
     $("nextBoard").addEventListener("click", (e) => { const btn = e.target.closest(".next-item"); if (btn) openDrawer(btn.dataset.code); });
     $("drawerClose").addEventListener("click", closeDrawer);
-    window.addEventListener("resize", () => { if (!$("dateMenu").hidden) layoutDateMenu(); });
+    window.addEventListener("resize", () => {
+      if (!$("dateMenu").hidden) layoutDateMenu();
+      if (!$("timeMenu").hidden) layoutTimeMenu();
+      updateTimeScrollbars();
+    });
     document.addEventListener("click", (e) => {
       if (!e.target.closest(".date-field")) closeDateMenu();
       if (!e.target.closest(".platform-field")) closePlatformMenu();
@@ -1059,14 +1120,11 @@
     $("helpDialog").addEventListener("click", (e) => { if (e.target === $("helpDialog")) $("helpDialog").close(); });
 
     $("emuRefreshBtn").addEventListener("click", refreshEmu);
-    document.querySelectorAll(".time-scroll").forEach(bindTimeScrollbar);
-    bindTimeWheel(hourList, "hour");
-    bindTimeWheel(minuteList, "minute");
     bindSingleWheel(bureauList, ".station-option", 3);
     bindSingleWheel(platformList, ".date-option", 3);
     bindSingleWheel(stationSuggestList, ".station-option", 3);
+    buildTimeLists();
     buildDateLists();
-    window.addEventListener("resize", updateTimeScrollbars);
   }
 
   function refreshEmu() {
