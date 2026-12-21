@@ -21,7 +21,9 @@
     selected: null
   };
   let timeTarget = "start";
-  let dateDraftMonth = null;
+  let dateDraftYear = DATE ? Number(DATE.slice(0, 4)) : new Date().getFullYear();
+  let dateDraftMonth = DATE ? Number(DATE.slice(5, 7)) : new Date().getMonth() + 1;
+  let dateDraftDay = DATE ? Number(DATE.slice(8, 10)) : new Date().getDate();
 
   const esc = (value) => String(value == null ? "" : value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const toMin = (text) => {
@@ -56,7 +58,8 @@
   const bureauList = $("bureauList");
   const platformList = $("platformList");
   const stationSuggestMenu = $("stationSuggestMenu");
-  const BUREAU_ORDER = ["哈尔滨局", "沈阳局", "北京局", "太原局", "呼和浩特局", "郑州局", "武汉局", "西安局", "济南局", "上海局", "南昌局", "广州局", "南宁局", "成都局", "昆明局", "兰州局", "乌鲁木齐局", "青藏"];
+  const stationSuggestList = $("stationSuggestList");
+  const pad2 = (value) => String(value).padStart(2, "0");
 
   function bureauShort(name) {
     return String(name || "").replace(/集团$/g, "").trim();
@@ -69,11 +72,8 @@
       if (name && !values.includes(name)) values.push(name);
     });
     return values.sort((a, b) => {
-      const ia = BUREAU_ORDER.indexOf(a);
-      const ib = BUREAU_ORDER.indexOf(b);
-      if (ia >= 0 && ib >= 0) return ia - ib;
-      if (ia >= 0) return -1;
-      if (ib >= 0) return 1;
+      if (a === "上海局") return -1;
+      if (b === "上海局") return 1;
       return a.localeCompare(b, "zh-CN");
     });
   }
@@ -90,35 +90,46 @@
     return Array.from(counts.entries()).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "zh-CN"));
   }
 
-  function renderStationSuggestions() {
+  function closeStationSuggest() {
     if (!stationSuggestMenu) return;
+    stationSuggestMenu.hidden = true;
+    $("stationQuery").setAttribute("aria-expanded", "false");
+  }
+
+  function updateStationClear() {
+    const input = $("stationQuery");
+    const clear = $("stationClear");
+    if (input && clear) clear.hidden = !String(input.value || "").length;
+  }
+
+  function renderStationSuggestions() {
+    updateStationClear();
+    if (!stationSuggestMenu || !stationSuggestList) return;
     const keyword = String(state.stationQuery || "").trim();
     if (!keyword) {
-      stationSuggestMenu.hidden = true;
-      stationSuggestMenu.innerHTML = "";
-      $("stationQuery").setAttribute("aria-expanded", "false");
+      stationSuggestList.innerHTML = "";
+      closeStationSuggest();
       return;
     }
     const matches = allStations().filter((item) => item.name.includes(keyword));
     if (!matches.length) {
-      stationSuggestMenu.hidden = true;
-      stationSuggestMenu.innerHTML = "";
-      $("stationQuery").setAttribute("aria-expanded", "false");
+      stationSuggestList.innerHTML = "";
+      closeStationSuggest();
       return;
     }
-    stationSuggestMenu.innerHTML = matches.map((item) => `<button type="button" class="station-suggest-option" role="option" data-station="${esc(item.name)}"><span class="suggest-name">${esc(item.name)}</span><span class="suggest-count">${item.count} 趟</span></button>`).join("");
+    stationSuggestList.innerHTML = matches.map((item) => `<button type="button" class="station-option station-suggest-option" role="option" data-station="${esc(item.name)}">${esc(item.name)}</button>`).join("");
     stationSuggestMenu.hidden = false;
     $("stationQuery").setAttribute("aria-expanded", "true");
-    stationSuggestMenu.querySelectorAll("button").forEach((button) => {
+    stationSuggestList.querySelectorAll("button").forEach((button) => {
       button.addEventListener("click", (event) => {
         event.stopPropagation();
         state.stationQuery = button.dataset.station;
         $("stationQuery").value = state.stationQuery;
-        stationSuggestMenu.hidden = true;
-        $("stationQuery").setAttribute("aria-expanded", "false");
+        closeStationSuggest();
         render();
       });
     });
+    setTimeout(updateTimeScrollbars, 0);
   }
 
   function allPlatforms() {
@@ -143,6 +154,7 @@
       closePlatformMenu();
       render();
     });
+    setTimeout(updateTimeScrollbars, 0);
   }
 
   function renderBureauMenu() {
@@ -159,6 +171,7 @@
         render();
       });
     });
+    setTimeout(updateTimeScrollbars, 0);
   }
 
   function closeBureauMenu() {
@@ -190,6 +203,17 @@
     if (except !== "date") closeDateMenu();
     if (except !== "time") closeTimeMenu();
     if (except !== "prefix") closeTrainPrefixMenu();
+    if (except !== "suggest") closeStationSuggest();
+  }
+
+  function centerActive(list, selector) {
+    if (!list) return;
+    const active = list.querySelector(`${selector}.selected, ${selector}.active`);
+    if (!active) return;
+    const ar = active.getBoundingClientRect();
+    const lr = list.getBoundingClientRect();
+    list.scrollTop += ar.top - lr.top - (lr.height - ar.height) / 2;
+    updateTimeScrollbars();
   }
 
   function layoutDateMenu() {
@@ -208,44 +232,271 @@
     dateMenu.style.width = Math.max(minWidth, width) + "px";
   }
 
-  function renderDateMenu() {
+  function dataDateKeys() {
+    return TAGS.map(tagToIso).sort();
+  }
+
+  function daysInMonth(year, month) {
+    return new Date(year, month, 0).getDate();
+  }
+
+  function availableDays(year, month) {
+    return dataDateKeys()
+      .filter((key) => Number(key.slice(0, 4)) === year && Number(key.slice(5, 7)) === month)
+      .map((key) => Number(key.slice(8, 10)));
+  }
+
+  function nearestDay(days, target) {
+    return days.reduce((best, day) => (Math.abs(day - target) < Math.abs(best - target) ? day : best), days[0]);
+  }
+
+  function yearForMonth(month) {
+    const years = dataDateKeys().filter((key) => Number(key.slice(5, 7)) === month).map((key) => Number(key.slice(0, 4)));
+    if (!years.length) return dateDraftYear;
+    return years.includes(dateDraftYear) ? dateDraftYear : years[0];
+  }
+
+  function dateOptionHTML(value, enabled) {
+    const attrs = enabled ? "" : ' disabled aria-disabled="true"';
+    return `<button type="button" class="date-option" role="option" data-value="${value}"${attrs}>${pad2(value)}</button>`;
+  }
+
+  function buildMonthList() {
+    const months = new Set(dataDateKeys().map((key) => Number(key.slice(5, 7))));
+    $("monthList").innerHTML = Array.from({ length: 12 }, (_, i) => dateOptionHTML(i + 1, months.has(i + 1))).join("");
+  }
+
+  function buildDayList() {
+    const days = new Set(availableDays(dateDraftYear, dateDraftMonth));
+    $("dayList").innerHTML = Array.from({ length: daysInMonth(dateDraftYear, dateDraftMonth) }, (_, i) => dateOptionHTML(i + 1, days.has(i + 1))).join("");
+  }
+
+  function bindSingleWheel(list, selector, step) {
+    let accumulated = 0;
+    list.addEventListener("wheel", (event) => {
+      if (!event.deltaY || list.scrollHeight <= list.clientHeight) return;
+      event.preventDefault();
+      accumulated += event.deltaY;
+      const threshold = event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 30;
+      if (Math.abs(accumulated) < threshold) return;
+      const direction = accumulated > 0 ? 1 : -1;
+      accumulated = 0;
+      const rowHeight = list.querySelector(selector)?.offsetHeight || 30;
+      const maxTop = list.scrollHeight - list.clientHeight;
+      list.scrollTop = Math.max(0, Math.min(maxTop, list.scrollTop + direction * rowHeight * step));
+    }, { passive: false });
+  }
+
+  function bindDateWheel(list, part) {
+    bindSingleWheel(list, ".date-option", part === "month" ? 1 : 3);
+  }
+
+  function buildDateLists() {
+    buildMonthList();
+    buildDayList();
+    $("monthList").addEventListener("click", (event) => {
+      const button = event.target.closest(".date-option");
+      if (button && !button.disabled) selectDatePart("month", Number(button.dataset.value));
+    });
+    $("dayList").addEventListener("click", (event) => {
+      const button = event.target.closest(".date-option");
+      if (button && !button.disabled) selectDatePart("day", Number(button.dataset.value));
+    });
+    bindDateWheel($("monthList"), "month");
+    bindDateWheel($("dayList"), "day");
+  }
+
+  function markDateOptions() {
+    [$("monthList"), $("dayList")].forEach((list) => {
+      const selected = list.id === "monthList" ? dateDraftMonth : dateDraftDay;
+      list.querySelectorAll(".date-option").forEach((button) => {
+        if (button.disabled) return;
+        const isSelected = Number(button.dataset.value) === selected;
+        button.classList.toggle("selected", isSelected);
+        button.setAttribute("aria-selected", String(isSelected));
+      });
+    });
+  }
+
+  function scrollDateLists() {
+    [$("monthList"), $("dayList")].forEach((list) => {
+      const selected = list.id === "monthList" ? dateDraftMonth : dateDraftDay;
+      const option = list.querySelector(`.date-option[data-value="${selected}"]`);
+      if (!option) return;
+      const top = option.offsetTop - (list.clientHeight - option.offsetHeight) / 2;
+      list.scrollTop = Math.max(0, Math.min(list.scrollHeight - list.clientHeight, top));
+    });
+    updateTimeScrollbars();
+  }
+
+  function selectDatePart(part, value) {
+    if (part === "month") {
+      const year = yearForMonth(value);
+      const days = availableDays(year, value);
+      if (!days.length) return;
+      dateDraftMonth = value;
+      dateDraftYear = year;
+      dateDraftDay = days.includes(dateDraftDay) ? dateDraftDay : nearestDay(days, dateDraftDay);
+      buildDayList();
+      markDateOptions();
+      scrollDateLists();
+      return;
+    }
+    if (!availableDays(dateDraftYear, dateDraftMonth).includes(value)) return;
+    dateDraftDay = value;
+    markDateOptions();
+    scrollDateLists();
+  }
+
+  function openDateMenu() {
     layoutDateMenu();
-    const dates = TAGS.map((tag) => ({ tag, iso: tagToIso(tag), label: tagLabel(tag) })).sort((a, b) => a.tag.localeCompare(b.tag));
-    const months = [];
-    dates.forEach((d) => { const m = d.iso.slice(0, 7); if (!months.includes(m)) months.push(m); });
-    if (!dateDraftMonth || !months.includes(dateDraftMonth)) dateDraftMonth = DATE.slice(0, 7) || months[0] || "";
-    $("monthList").innerHTML = months.map((m) => `<button type="button" class="date-option${m === dateDraftMonth ? " selected" : ""}" data-month="${m}">${Number(m.slice(5, 7))}月</button>`).join("");
-    $("monthList").querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => { dateDraftMonth = btn.dataset.month; renderDateMenu(); }));
-    const days = dates.filter((d) => d.iso.slice(0, 7) === dateDraftMonth);
-    $("dayList").innerHTML = days.map((d) => `<button type="button" class="date-option${d.iso === DATE ? " selected" : ""}" data-tag="${d.tag}">${Number(d.iso.slice(8, 10))}日</button>`).join("");
-    $("dayList").querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => {
-      const tag = btn.dataset.tag;
-      if (tag === (PAGE.tag || DATE.replace(/-/g, ""))) { closeDateMenu(); return; }
-      location.href = `./njn_${tag}.html`;
-    }));
+    const parts = DATE.split("-").map(Number);
+    dateDraftYear = parts[0] || dateDraftYear;
+    dateDraftMonth = parts[1] || dateDraftMonth;
+    dateDraftDay = parts[2] || dateDraftDay;
+    buildMonthList();
+    buildDayList();
+    markDateOptions();
+    closeAllMenus("date");
+    closeStationSuggest();
+    $("dateMenuClose").disabled = false;
+    $("dateMenuClose").textContent = "完成";
+    $("dateMenu").hidden = false;
+    $("dateBtn").setAttribute("aria-expanded", "true");
+    setTimeout(() => { scrollDateLists(); updateTimeScrollbars(); }, 0);
+  }
+
+  function closeDateMenu() {
+    $("dateMenu").hidden = true;
+    $("dateBtn").setAttribute("aria-expanded", "false");
+    $("dateMenuClose").disabled = false;
+    $("dateMenuClose").textContent = "完成";
+  }
+
+  function stepDate(delta) {
+    const tags = TAGS.slice().sort();
+    const idx = tags.indexOf(PAGE.tag || DATE.replace(/-/g, ""));
+    const next = tags[idx + delta];
+    if (next) location.href = `./njn_${next}.html`;
   }
 
   function updateDateStepButtons() {
-    const idx = TAGS.indexOf(PAGE.tag || DATE.replace(/-/g, ""));
+    const tags = TAGS.slice().sort();
+    const idx = tags.indexOf(PAGE.tag || DATE.replace(/-/g, ""));
     $("datePrevBtn").disabled = idx <= 0;
-    $("dateNextBtn").disabled = idx < 0 || idx >= TAGS.length - 1;
-    $("datePrevBtn").onclick = () => { if (idx > 0) location.href = `./njn_${TAGS[idx - 1]}.html`; };
-    $("dateNextBtn").onclick = () => { if (idx >= 0 && idx < TAGS.length - 1) location.href = `./njn_${TAGS[idx + 1]}.html`; };
+    $("dateNextBtn").disabled = idx < 0 || idx >= tags.length - 1;
+  }
+
+  function updateTimeScrollbars() {
+    document.querySelectorAll(".time-scroll").forEach((scrollbar) => {
+      const list = $(scrollbar.dataset.scroll);
+      const thumb = scrollbar.querySelector(".time-scroll-thumb");
+      if (!list || !thumb) return;
+      const track = scrollbar.clientHeight;
+      if (!track) return;
+      const thumbHeight = Math.max(28, Math.min(track, track * list.clientHeight / list.scrollHeight));
+      const maxThumb = track - thumbHeight;
+      const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight);
+      thumb.style.height = `${thumbHeight}px`;
+      thumb.style.top = `${maxScroll > 0 ? list.scrollTop / maxScroll * maxThumb : 0}px`;
+    });
+  }
+
+  function bindTimeScrollbar(scrollbar) {
+    const list = $(scrollbar.dataset.scroll);
+    const thumb = scrollbar.querySelector(".time-scroll-thumb");
+    if (!list || !thumb) return;
+    let dragging = false;
+    let startY = 0;
+    let startScroll = 0;
+    let maxScroll = 0;
+    thumb.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      dragging = true;
+      startY = event.clientY;
+      startScroll = list.scrollTop;
+      maxScroll = Math.max(0, list.scrollHeight - list.clientHeight);
+      thumb.classList.add("dragging");
+      thumb.setPointerCapture(event.pointerId);
+    });
+    thumb.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      const track = scrollbar.clientHeight;
+      const maxThumb = Math.max(1, track - thumb.offsetHeight);
+      const next = startScroll + (event.clientY - startY) / maxThumb * maxScroll;
+      list.scrollTop = Math.max(0, Math.min(maxScroll, next));
+    });
+    const endDrag = (event) => {
+      if (!dragging) return;
+      dragging = false;
+      thumb.classList.remove("dragging");
+      if (thumb.hasPointerCapture(event.pointerId)) thumb.releasePointerCapture(event.pointerId);
+    };
+    thumb.addEventListener("pointerup", endDrag);
+    thumb.addEventListener("pointercancel", endDrag);
+    scrollbar.addEventListener("pointerdown", (event) => {
+      if (event.target === thumb) return;
+      const rect = scrollbar.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+      const maxScrollNow = Math.max(0, list.scrollHeight - list.clientHeight);
+      list.scrollTop = Math.max(0, ratio * maxScrollNow - list.clientHeight / 2);
+    });
+    list.addEventListener("scroll", updateTimeScrollbars, { passive: true });
+  }
+
+  function scrollSelectedTime() {
+    [$("hourList"), $("minuteList")].forEach((list) => {
+      const current = (state[timeTarget] || "00:00").split(":");
+      const value = list.id === "hourList" ? current[0] : current[1];
+      const row = list.querySelector(`.time-option[data-value="${value}"]`);
+      if (!row) return;
+      const top = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+      list.scrollTop = Math.max(0, Math.min(list.scrollHeight - list.clientHeight, top));
+    });
+    updateTimeScrollbars();
+  }
+
+  function stepTimePart(part, delta) {
+    const parts = (state[timeTarget] || "00:00").split(":").map(Number);
+    if (part === "hour") parts[0] = Math.max(0, Math.min(23, parts[0] + delta));
+    else parts[1] = Math.max(0, Math.min(59, parts[1] + delta));
+    setTimePart(part, pad2(part === "hour" ? parts[0] : parts[1]));
+    scrollSelectedTime();
+  }
+
+  function bindTimeWheel(list, part) {
+    let accumulated = 0;
+    list.addEventListener("wheel", (event) => {
+      if (!event.deltaY) return;
+      event.preventDefault();
+      accumulated += event.deltaY;
+      if (Math.abs(accumulated) < 25) return;
+      const direction = accumulated > 0 ? 1 : -1;
+      accumulated = 0;
+      const step = part === "minute" ? 5 : 1;
+      stepTimePart(part, direction * step);
+    }, { passive: false });
+    list.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      stepTimePart(part, event.key === "ArrowDown" ? 1 : -1);
+    });
   }
 
   function renderTimePicker() {
+    const parts = (state[timeTarget] || "00:00").split(":");
     hourList.innerHTML = Array.from({ length: 24 }, (_, h) => {
-      const value = String(h).padStart(2, "0");
-      const current = (state[timeTarget] || "00:00").split(":")[0];
-      return `<button type="button" class="time-option${value === current ? " selected" : ""}" data-value="${value}">${value}</button>`;
+      const value = pad2(h);
+      return `<button type="button" class="time-option${value === parts[0] ? " selected" : ""}" data-value="${value}" role="option">${value}</button>`;
     }).join("");
     minuteList.innerHTML = Array.from({ length: 60 }, (_, m) => {
-      const value = String(m).padStart(2, "0");
-      const current = (state[timeTarget] || "00:00").split(":")[1];
-      return `<button type="button" class="time-option${value === current ? " selected" : ""}" data-value="${value}">${value}</button>`;
+      const value = pad2(m);
+      return `<button type="button" class="time-option${value === parts[1] ? " selected" : ""}" data-value="${value}" role="option">${value}</button>`;
     }).join("");
-    hourList.querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => setTimePart("hour", btn.dataset.value)));
-    minuteList.querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => setTimePart("minute", btn.dataset.value)));
+    hourList.querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => { setTimePart("hour", btn.dataset.value); scrollSelectedTime(); }));
+    minuteList.querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => { setTimePart("minute", btn.dataset.value); scrollSelectedTime(); }));
+    setTimeout(() => { scrollSelectedTime(); updateTimeScrollbars(); }, 0);
   }
 
   function setTimePart(part, value) {
@@ -647,7 +898,9 @@
     state.trainPrefix = "G";
     state.trainNumber = "";
     $("stationQuery").value = "";
-    if (stationSuggestMenu) { stationSuggestMenu.hidden = true; stationSuggestMenu.innerHTML = ""; }
+    updateStationClear();
+    if (stationSuggestList) stationSuggestList.innerHTML = "";
+    closeStationSuggest();
     $("bureauSearch").value = "";
     $("bureauLabel").textContent = "全部路局";
     $("platformLabel").textContent = "全部站台";
@@ -665,9 +918,18 @@
   }
 
   function bindEvents() {
-    $("stationQuery").addEventListener("input", (e) => { state.stationQuery = e.target.value; renderStationSuggestions(); render(); });
+    $("stationQuery").addEventListener("input", (e) => { state.stationQuery = e.target.value; updateStationClear(); renderStationSuggestions(); render(); });
     $("stationQuery").addEventListener("focus", () => { if (String($("stationQuery").value || "").trim()) renderStationSuggestions(); });
-    $("stationQuery").addEventListener("keydown", (e) => { if (e.key === "Escape") { if (stationSuggestMenu) stationSuggestMenu.hidden = true; $("stationQuery").blur(); } });
+    $("stationQuery").addEventListener("keydown", (e) => { if (e.key === "Escape") { closeStationSuggest(); $("stationQuery").blur(); } });
+    $("stationClear").addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.stationQuery = "";
+      $("stationQuery").value = "";
+      updateStationClear();
+      renderStationSuggestions();
+      render();
+      $("stationQuery").focus();
+    });
     $("resetBtn").addEventListener("click", resetAll);
     $("emptyReset").addEventListener("click", resetAll);
     $("emptyDirect").addEventListener("click", () => { if ($("emptyDirect").dataset.code) openDrawer($("emptyDirect").dataset.code); });
@@ -681,14 +943,44 @@
       if (!open) closeAllMenus();
     });
 
-    $("dateBtn").addEventListener("click", (e) => { e.stopPropagation(); const open = $("dateMenu").hidden; closeAllMenus("date"); $("dateMenu").hidden = !open; $("dateBtn").setAttribute("aria-expanded", String(open)); if (open) renderDateMenu(); });
-    $("dateMenuClose").addEventListener("click", closeDateMenu);
+    $("datePrevBtn").addEventListener("click", (event) => { event.stopPropagation(); stepDate(-1); });
+    $("dateNextBtn").addEventListener("click", (event) => { event.stopPropagation(); stepDate(1); });
+    $("dateBtn").addEventListener("click", (e) => { e.stopPropagation(); if ($("dateMenu").hidden) openDateMenu(); else closeDateMenu(); });
+    $("dateMenuClose").addEventListener("click", (e) => {
+      const tag = `${dateDraftYear}${pad2(dateDraftMonth)}${pad2(dateDraftDay)}`;
+      if (tag !== (PAGE.tag || DATE.replace(/-/g, ""))) {
+        e.currentTarget.disabled = true;
+        e.currentTarget.textContent = "正在加载…";
+        location.href = `./njn_${tag}.html`;
+        return;
+      }
+      closeDateMenu();
+    });
 
-    $("bureauBtn").addEventListener("click", (e) => { e.stopPropagation(); const open = !$("bureauMenu").classList.contains("open"); closeAllMenus("bureau"); $("bureauMenu").classList.toggle("open", open); $("bureauBtn").setAttribute("aria-expanded", String(open)); if (open) { $("bureauSearch").value = ""; renderBureauMenu(); } });
+    $("bureauBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = !$("bureauMenu").classList.contains("open");
+      closeAllMenus("bureau");
+      if (document.activeElement && document.activeElement.tagName === "INPUT") document.activeElement.blur();
+      $("bureauMenu").classList.toggle("open", open);
+      $("bureauBtn").setAttribute("aria-expanded", String(open));
+      if (open) {
+        $("bureauSearch").value = "";
+        renderBureauMenu();
+        setTimeout(() => { centerActive(bureauList, ".station-option"); updateTimeScrollbars(); }, 0);
+      }
+    });
     $("bureauMenuClose").addEventListener("click", closeBureauMenu);
-    $("bureauSearch").addEventListener("input", renderBureauMenu);
+    $("bureauSearch").addEventListener("input", () => { renderBureauMenu(); centerActive(bureauList, ".station-option"); });
 
-    $("platformBtn").addEventListener("click", (e) => { e.stopPropagation(); const open = $("platformMenu").hidden; closeAllMenus("platform"); $("platformMenu").hidden = !open; $("platformBtn").setAttribute("aria-expanded", String(open)); if (open) renderPlatformMenu(); });
+    $("platformBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = $("platformMenu").hidden;
+      closeAllMenus("platform");
+      $("platformMenu").hidden = !open;
+      $("platformBtn").setAttribute("aria-expanded", String(open));
+      if (open) { renderPlatformMenu(); setTimeout(() => { centerActive(platformList, ".date-option"); updateTimeScrollbars(); }, 0); }
+    });
     $("platformMenuClose").addEventListener("click", closePlatformMenu);
 
     $("stopSeg").querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => {
@@ -758,7 +1050,7 @@
       if (!e.target.closest(".bureau-field")) closeBureauMenu();
       if (!e.target.closest(".time-field")) closeTimeMenu();
       if (!e.target.closest(".train-prefix-picker")) closeTrainPrefixMenu();
-      if (!e.target.closest(".station-query-field") && stationSuggestMenu) { stationSuggestMenu.hidden = true; $("stationQuery").setAttribute("aria-expanded", "false"); }
+      if (!e.target.closest(".station-query-field")) closeStationSuggest();
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeAllMenus(); if ($("drawer").classList.contains("open")) closeDrawer(); } });
 
@@ -767,6 +1059,14 @@
     $("helpDialog").addEventListener("click", (e) => { if (e.target === $("helpDialog")) $("helpDialog").close(); });
 
     $("emuRefreshBtn").addEventListener("click", refreshEmu);
+    document.querySelectorAll(".time-scroll").forEach(bindTimeScrollbar);
+    bindTimeWheel(hourList, "hour");
+    bindTimeWheel(minuteList, "minute");
+    bindSingleWheel(bureauList, ".station-option", 3);
+    bindSingleWheel(platformList, ".date-option", 3);
+    bindSingleWheel(stationSuggestList, ".station-option", 3);
+    buildDateLists();
+    window.addEventListener("resize", updateTimeScrollbars);
   }
 
   function refreshEmu() {
