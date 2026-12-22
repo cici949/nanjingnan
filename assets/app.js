@@ -68,6 +68,24 @@
     return String(name || "").replace(/集团$/g, "").trim();
   }
 
+  const BUREAU_ABBR = {
+    "哈尔滨局": "哈局", "沈阳局": "沈局", "北京局": "京局", "太原局": "太局",
+    "呼和浩特局": "呼局", "郑州局": "郑局", "武汉局": "武局", "西安局": "西局",
+    "济南局": "济局", "上海局": "上局", "南昌局": "南局", "广州局": "广局",
+    "南宁局": "宁局", "成都局": "成局", "昆明局": "昆局", "兰州局": "兰局",
+    "乌鲁木齐局": "乌局", "青藏": "青藏"
+  };
+
+  function bureauDetailText(train) {
+    const bureau = bureauShort(train.bureauName);
+    if (!bureau) return "路局待公布";
+    const prefix = BUREAU_ABBR[bureau] || bureau;
+    const dep = String(train.trainDepartment || "").trim();
+    if (!dep) return prefix;
+    const place = dep.replace(/(动车客车段|动车段|车辆段|动车所)$/g, "").trim();
+    return place ? `${prefix}${place}段` : prefix;
+  }
+
   function allBureaus() {
     const values = [];
     TRAINS.forEach((t) => {
@@ -208,7 +226,8 @@
     if (!active) return;
     const ar = active.getBoundingClientRect();
     const lr = list.getBoundingClientRect();
-    list.scrollTop += ar.top - lr.top - (lr.height - ar.height) / 2;
+    list.scrollTop = Math.round(list.scrollTop + ar.top - lr.top - (lr.height - ar.height) / 2);
+    list.scrollTop = Math.round(list.scrollTop);
     updateTimeScrollbars();
   }
 
@@ -272,14 +291,15 @@
     list.addEventListener("wheel", (event) => {
       if (!event.deltaY || list.scrollHeight <= list.clientHeight) return;
       event.preventDefault();
+      event.stopPropagation();
       accumulated += event.deltaY;
-      const threshold = event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 30;
+      const threshold = event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 25;
       if (Math.abs(accumulated) < threshold) return;
       const direction = accumulated > 0 ? 1 : -1;
       accumulated = 0;
       const rowHeight = list.querySelector(selector)?.offsetHeight || 30;
       const maxTop = list.scrollHeight - list.clientHeight;
-      list.scrollTop = Math.max(0, Math.min(maxTop, list.scrollTop + direction * rowHeight * step));
+      list.scrollTop = Math.round(Math.max(0, Math.min(maxTop, list.scrollTop + direction * rowHeight * step)));
     }, { passive: false });
   }
 
@@ -421,11 +441,12 @@
       const track = scrollbar.clientHeight;
       const maxThumb = Math.max(1, track - thumb.offsetHeight);
       const next = startScroll + (event.clientY - startY) / maxThumb * maxScroll;
-      list.scrollTop = Math.max(0, Math.min(maxScroll, next));
+      list.scrollTop = Math.round(Math.max(0, Math.min(maxScroll, next)));
     });
     const endDrag = (event) => {
       if (!dragging) return;
       dragging = false;
+      list.scrollTop = Math.round(list.scrollTop);
       thumb.classList.remove("dragging");
       if (thumb.hasPointerCapture(event.pointerId)) thumb.releasePointerCapture(event.pointerId);
     };
@@ -436,8 +457,17 @@
       const rect = scrollbar.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
       const maxScrollNow = Math.max(0, list.scrollHeight - list.clientHeight);
-      list.scrollTop = Math.max(0, ratio * maxScrollNow - list.clientHeight / 2);
+      list.scrollTop = Math.round(Math.max(0, ratio * maxScrollNow - list.clientHeight / 2));
     });
+    scrollbar.addEventListener("wheel", (event) => {
+      if (!event.deltaY || list.scrollHeight <= list.clientHeight) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const rowHeight = list.querySelector(".date-option, .station-option, .time-option")?.offsetHeight || 30;
+      const direction = event.deltaY > 0 ? 1 : -1;
+      const maxTop = list.scrollHeight - list.clientHeight;
+      list.scrollTop = Math.round(Math.max(0, Math.min(maxTop, list.scrollTop + direction * rowHeight * 3)));
+    }, { passive: false });
     list.addEventListener("scroll", updateTimeScrollbars, { passive: true });
   }
 
@@ -707,20 +737,25 @@
   }
 
   function cardHTML(train) {
+    const pass = stopStatus(train) === "pass";
     let timeHTML = "";
-    if (train.role === "origin") {
-      timeHTML = `<span class="time-main">${esc(fmtTime(train.depart, train.departDay))}</span><span class="time-kind-label">始发</span>`;
+    if (pass) {
+      const passTime = fmtTime(train.arrive || train.depart, train.role === "origin" ? train.departDay : train.arriveDay);
+      timeHTML = `<span class="est">预计跨越</span><span class="time-main">${esc(passTime || "—")}</span><span class="status-label">跨越</span>`;
+    } else if (train.role === "origin") {
+      timeHTML = `<span class="time-main">${esc(fmtTime(train.depart, train.departDay) || "—")}</span><span class="time-kind-label">始发</span>`;
     } else if (train.role === "dest") {
-      timeHTML = `<span class="time-main">${esc(fmtTime(train.arrive, train.arriveDay))}</span><span class="time-kind-label">终到</span>`;
+      timeHTML = `<span class="time-main">${esc(fmtTime(train.arrive, train.arriveDay) || "—")}</span><span class="time-kind-label">终到</span>`;
     } else {
-      timeHTML = `<span class="time-main">${esc(fmtTime(train.arrive, train.arriveDay))}–${esc(fmtTime(train.depart, train.departDay))}</span>`;
+      timeHTML = `<span class="time-main">${esc(fmtTime(train.arrive, train.arriveDay) || "—")}-${esc(fmtTime(train.depart, train.departDay) || "—")}</span><span class="status-label">停站</span>`;
     }
-    const prev = train.prevStation ? `上一站 ${esc(train.prevStation)}` : (train.role === "origin" ? "始发站" : "上一站 待补全");
-    const next = train.nextStation ? `下一站 ${esc(train.nextStation)}` : (train.role === "dest" ? "终到站" : "下一站 待补全");
-    const note = train.role === "origin" ? "始发" : train.role === "dest" ? "终到" : (() => {
-      const a = toMin(train.arrive); const d = toMin(train.depart);
-      return a !== null && d !== null && d >= a ? `停 ${d - a} 分` : "途经";
-    })();
+    const originTime = train.originTime ? fmtTime(train.originTime, train.originDay) : "—";
+    const destTime = train.destTime ? fmtTime(train.destTime, train.destDay) : "—";
+    const prev = train.prevStation || "—";
+    const next = train.nextStation || "—";
+    const emuMissing = !(train.emu && train.emu.length);
+    const bureau = bureauDetailText(train);
+    const bureauTitle = [train.bureauName, train.trainDepartment, train.passengerDepartment].filter(Boolean).join(" · ");
     const selected = state.selected === train.code ? " selected" : "";
     return `
       <article class="train-card${selected}" data-code="${esc(train.code)}" tabindex="0" role="button" aria-label="${esc(train.code)} ${esc(train.origin)}到${esc(train.destination)}，${esc(train.arrive || train.depart)}，${platformText(train)}">
@@ -729,20 +764,16 @@
             <div class="code${String(train.code).length > 10 ? " code-long" : ""}">${esc(train.code)}</div>
             ${tagsHTML(train)}
           </div>
-          <div class="od">${esc(train.origin)}<span class="arrow">→</span>${esc(train.destination)}</div>
+          <div class="od">${esc(train.origin)} <span class="t">${esc(originTime)}</span><span class="arrow">→</span>${esc(train.destination)} <span class="t">${esc(destTime)}</span></div>
         </div>
         <div class="card-mid">
-          <div class="time-line">${timeHTML}</div>
-          <div class="card-platform${train.platform ? "" : " unknown"}">${platformText(train)}</div>
+          <div class="station-line"><span class="dot ${pass ? "pass" : "stop"}"></span>${timeHTML}</div>
+          <div class="card-platform${train.platform ? "" : " unknown"}">${train.platform ? `${esc(train.platform)} 站台` : "站台待公布"}</div>
         </div>
-        <div class="card-meta">
-          <span class="meta-item"><span class="meta-k">路局</span><span class="meta-v">${esc(bureauShort(train.bureauName) || "待公布")}</span></span>
-          <span class="meta-item"><span class="meta-k">${prev}</span></span>
-          <span class="meta-item"><span class="meta-k">${next}</span></span>
-        </div>
-        <div class="card-bottom${train.emu && train.emu.length ? "" : " unknown"}">
-          <span class="emu-line">车底 ${esc(emuText(train))}</span>
-          <span class="card-note">${note}</span>
+        <div class="card-bottom${emuMissing ? " unknown" : ""}">
+          <span class="card-emu" title="${esc(emuText(train))}">${esc(emuText(train))}</span>
+          <span class="card-bureau" title="${esc(bureauTitle)}">${esc(bureau)}</span>
+          <span class="card-nav">${esc(prev)}<span class="arrow">→</span>${esc(next)}</span>
         </div>
       </article>`;
   }
