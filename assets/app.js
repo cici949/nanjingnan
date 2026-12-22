@@ -751,11 +751,13 @@
     }
     const originTime = train.originTime ? fmtTime(train.originTime, train.originDay) : "—";
     const destTime = train.destTime ? fmtTime(train.destTime, train.destDay) : "—";
-    const prev = train.prevStation || "—";
-    const next = train.nextStation || "—";
+    const stationName = PAGE.station || "南京南";
+    const prev = train.prevStation || (train.role === "origin" ? stationName : "—");
+    const next = train.nextStation || (train.role === "dest" ? stationName : "—");
     const emuMissing = !(train.emu && train.emu.length);
     const bureau = bureauDetailText(train);
-    const bureauTitle = [train.bureauName, train.trainDepartment, train.passengerDepartment].filter(Boolean).join(" · ");
+    const bureauBaseTitle = [train.bureauName, train.trainDepartment, train.passengerDepartment].filter(Boolean).join(" · ");
+    const bureauTitle = train.trainDepartment ? bureauBaseTitle : `${bureauBaseTitle || "路局"}（担当动车段未公布）`;
     const selected = state.selected === train.code ? " selected" : "";
     return `
       <article class="train-card${selected}" data-code="${esc(train.code)}" tabindex="0" role="button" aria-label="${esc(train.code)} ${esc(train.origin)}到${esc(train.destination)}，${esc(train.arrive || train.depart)}，${platformText(train)}">
