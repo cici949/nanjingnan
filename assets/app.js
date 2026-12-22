@@ -713,7 +713,7 @@
     const clockLabel = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
     const itemHTML = (entry) => `
       <button type="button" class="next-item" data-code="${esc(entry.train.code)}">
-        <span class="next-code">${esc(entry.train.code)}</span>
+        <span class="next-code">${esc(displayCode(entry.train))}</span>
         <span class="next-meta">
           <span class="next-time">${clockLabel(entry.time)}</span>
           <span class="next-platform">${entry.platform ? `${esc(entry.platform)}站台` : "待公布"}</span>
@@ -759,11 +759,12 @@
     const bureauBaseTitle = [train.bureauName, train.trainDepartment, train.passengerDepartment].filter(Boolean).join(" · ");
     const bureauTitle = train.trainDepartment ? bureauBaseTitle : `${bureauBaseTitle || "路局"}（担当动车段未公布）`;
     const selected = state.selected === train.code ? " selected" : "";
+    const shownCode = displayCode(train);
     return `
-      <article class="train-card${selected}" data-code="${esc(train.code)}" tabindex="0" role="button" aria-label="${esc(train.code)} ${esc(train.origin)}到${esc(train.destination)}，${esc(train.arrive || train.depart)}，${platformText(train)}">
+      <article class="train-card${selected}" data-code="${esc(train.code)}" tabindex="0" role="button" aria-label="${esc(shownCode)} ${esc(train.origin)}到${esc(train.destination)}，${esc(train.arrive || train.depart)}，${platformText(train)}">
         <div class="card-top">
           <div class="code-block">
-            <div class="code${String(train.code).length > 10 ? " code-long" : ""}">${esc(train.code)}</div>
+            <div class="code${shownCode.length > 12 ? " code-long" : ""}">${esc(shownCode)}</div>
             ${tagsHTML(train)}
           </div>
           <div class="od">${esc(train.origin)} <span class="t">${esc(originTime)}</span><span class="arrow">→</span>${esc(train.destination)} <span class="t">${esc(destTime)}</span></div>
@@ -828,7 +829,7 @@
     const direct = $("emptyDirect");
     if (exact) {
       direct.hidden = false;
-      direct.textContent = `打开 ${exact.code} 全程详情`;
+      direct.textContent = `打开 ${displayCode(exact)} 全程详情`;
       direct.dataset.code = exact.code;
     } else {
       direct.hidden = true;
@@ -839,6 +840,11 @@
 
   function getAllCodes(train) {
     return Array.isArray(train.allCodes) && train.allCodes.length ? train.allCodes : [train.code];
+  }
+
+  function displayCode(train) {
+    const codes = [train.code, ...getAllCodes(train), ...(Array.isArray(train.aliases) ? train.aliases : [])].filter(Boolean);
+    return [...new Set(codes)].join("/");
   }
 
   function loadDetails() {
@@ -938,7 +944,8 @@
     state.selected = code;
     render();
     const drawer = $("drawer");
-    $("drawerCode").textContent = train.code;
+    $("drawerCode").textContent = displayCode(train);
+    $("drawerCode").classList.toggle("long", displayCode(train).length > 12);
     $("drawerOd").innerHTML = `${esc(train.origin)} <span class="t">→</span> ${esc(train.destination)}`;
     $("drawerEmu").textContent = `车底：${emuText(train)}`;
     $("drawerMeta").innerHTML = [
@@ -1068,7 +1075,11 @@
       if (open) {
         $("bureauSearch").value = "";
         renderBureauMenu();
-        setTimeout(() => { centerActive(bureauList, ".station-option"); updateTimeScrollbars(); }, 0);
+        setTimeout(() => {
+          centerActive(bureauList, ".station-option");
+          $("bureauSearch").focus({ preventScroll: true });
+          updateTimeScrollbars();
+        }, 40);
       }
     });
     $("bureauMenuClose").addEventListener("click", closeBureauMenu);
