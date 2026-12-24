@@ -50,8 +50,8 @@
   const isTodayPage = () => DATE === todayIso();
   const isCross = (train) => train.status === "pass" || train.role === "pass";
   const stopStatus = (train) => (isCross(train) ? "pass" : "stop");
-  const platformText = (train) => (train.platform ? `${train.platform} 站台` : "站台待公布");
-  const emuText = (train) => (train.emu && train.emu.length ? train.emu.join(" & ") : "待公布");
+  const platformText = (train) => (train.platform ? `${train.platform} 站台` : "UNKNOWN");
+  const emuText = (train) => (train.emu && train.emu.length ? train.emu.join(" & ") : "UNKNOWN");
   const roleLabel = (role) => (role === "origin" ? "始发" : role === "dest" ? "终到" : "途经");
   const statusLabel = (train) => (isCross(train) ? "跨站" : "停站");
   const fmtOffsetTime = (time, day) => (time ? `${time}${day > 0 ? `+${day}` : ""}` : "");
@@ -78,7 +78,7 @@
 
   function bureauDetailText(train) {
     const bureau = bureauShort(train.bureauName);
-    if (!bureau) return "路局待公布";
+    if (!bureau) return "UNKNOWN";
     const prefix = BUREAU_ABBR[bureau] || bureau;
     const dep = String(train.trainDepartment || "").trim();
     if (!dep) return prefix;
@@ -716,7 +716,7 @@
         <span class="next-code">${esc(displayCode(entry.train))}</span>
         <span class="next-meta">
           <span class="next-time">${clockLabel(entry.time)}</span>
-          <span class="next-platform">${entry.platform ? `${esc(entry.platform)}站台` : "待公布"}</span>
+          <span class="next-platform">${entry.platform ? `${esc(entry.platform)}站台` : "UNKNOWN"}</span>
         </span>
       </button>`;
     const rowHTML = (label, list, dotClass) => `
@@ -757,7 +757,7 @@
     const emuMissing = !(train.emu && train.emu.length);
     const bureau = bureauDetailText(train);
     const bureauBaseTitle = [train.bureauName, train.trainDepartment, train.passengerDepartment].filter(Boolean).join(" · ");
-    const bureauTitle = train.trainDepartment ? bureauBaseTitle : `${bureauBaseTitle || "路局"}（担当动车段未公布）`;
+    const bureauTitle = !bureauBaseTitle ? "路局信息未公布" : (train.trainDepartment ? bureauBaseTitle : `${bureauBaseTitle}（担当动车段未公布）`);
     const selected = state.selected === train.code ? " selected" : "";
     const shownCode = displayCode(train);
     return `
@@ -771,7 +771,7 @@
         </div>
         <div class="card-mid">
           <div class="station-line"><span class="dot ${pass ? "pass" : "stop"}"></span>${timeHTML}</div>
-          <div class="card-platform${train.platform ? "" : " unknown"}">${train.platform ? `${esc(train.platform)} 站台` : "站台待公布"}</div>
+          <div class="card-platform${train.platform ? "" : " unknown"}">${train.platform ? `${esc(train.platform)} 站台` : "UNKNOWN"}</div>
         </div>
         <div class="card-bottom${emuMissing ? " unknown" : ""}">
           <span class="card-emu" title="${esc(emuText(train))}">${esc(emuText(train))}</span>
@@ -862,7 +862,7 @@
     if (!records || !records.length) return '<div class="fold-empty">暂无历史车底记录</div>';
     return `<div class="emu-history">${records.map((rec) => {
       const current = rec.date === train.runDate || rec.serviceDay === train.serviceDay;
-      const emu = (rec.emu || []).join(" & ") || "待公布";
+      const emu = (rec.emu || []).join(" & ") || "UNKNOWN";
       return `<div class="emu-history-row${current ? " current" : ""}"><span class="emu-history-date">${esc(rec.date || rec.serviceDay)}${current ? ' <span class="emu-current-tag">本趟</span>' : ""}</span><span class="emu-history-val">${esc(emu)}</span></div>`;
     }).join("")}</div>`;
   }
@@ -948,13 +948,14 @@
     $("drawerCode").classList.toggle("long", displayCode(train).length > 12);
     $("drawerOd").innerHTML = `${esc(train.origin)} <span class="t">→</span> ${esc(train.destination)}`;
     $("drawerEmu").textContent = `车底：${emuText(train)}`;
+    const stationName = PAGE.station || "南京南";
     $("drawerMeta").innerHTML = [
-      ["站台", train.platform ? `${train.platform} 站台` : "待公布"],
-      ["检票口", train.wicket || "待公布"],
-      ["路局", bureauShort(train.bureauName) || "待公布"],
-      ["上一站", train.prevStation || (train.role === "origin" ? "始发站" : "待补全")],
-      ["下一站", train.nextStation || (train.role === "dest" ? "终到站" : "待补全")],
-      ["车型", (train.referenceModels || []).join(" / ") || "待公布"]
+      ["站台", train.platform ? `${train.platform} 站台` : "UNKNOWN"],
+      ["检票口", train.wicket || "UNKNOWN"],
+      ["路局", bureauDetailText(train)],
+      ["上一站", train.prevStation || (train.role === "origin" ? stationName : "UNKNOWN")],
+      ["下一站", train.nextStation || (train.role === "dest" ? stationName : "UNKNOWN")],
+      ["车型", (train.referenceModels || []).join(" / ") || "UNKNOWN"]
     ].map(([k, v]) => `<div class="drawer-meta-item"><span class="dm-k">${esc(k)}</span><span class="dm-v">${esc(v)}</span></div>`).join("");
     $("timelineFold").open = true;
     $("circulationFold").open = false;
@@ -977,7 +978,7 @@
       $("circulationBody").innerHTML = circulationHTML(detail);
       const nodes = (detail.circulation || {}).nodes || [];
       const source = (detail.circulation || {}).source;
-      $("circSummary").textContent = nodes.length ? `${source === "official" ? "官方" : source === "inferred" ? "推算" : "未知"} · ${nodes.length} 节点` : "暂缺";
+      $("circSummary").textContent = nodes.length ? `${source === "official" ? "官方" : source === "inferred" ? "推算" : "UNKNOWN"} · ${nodes.length} 节点` : "暂缺";
       $("historyBody").innerHTML = historyHTML(detail.historyEmu || [], train);
       $("historyCount").textContent = (detail.historyEmu || []).length ? `${(detail.historyEmu || []).length} 条` : "暂无";
       if (detail.startStation && detail.endStation) {
@@ -1163,7 +1164,6 @@
     $("helpClose").addEventListener("click", () => { const dialog = $("helpDialog"); if (typeof dialog.close === "function") dialog.close(); else dialog.removeAttribute("open"); });
     $("helpDialog").addEventListener("click", (e) => { if (e.target === $("helpDialog")) $("helpDialog").close(); });
 
-    $("emuRefreshBtn").addEventListener("click", refreshEmu);
     bindSingleWheel(bureauList, ".station-option", 3);
     bindSingleWheel(platformList, ".date-option", 3);
     bindSingleWheel(stationSuggestList, ".station-option", 3);
@@ -1171,38 +1171,12 @@
     buildDateLists();
   }
 
-  function refreshEmu() {
-    const tag = PAGE.tag || DATE.replace(/-/g, "");
-    const btn = $("emuRefreshBtn");
-    btn.disabled = true;
-    btn.textContent = "更新中";
-    fetch(`./emu_${tag}.json?_=${Date.now()}`, { cache: "no-store" })
-      .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); })
-      .then((doc) => {
-        const entries = doc.entries || {};
-        TRAINS.forEach((train) => {
-          const entry = entries[train.code];
-          if (!entry) return;
-          const emus = Array.isArray(entry.emu) ? entry.emu.filter(Boolean) : [];
-          train.emu = emus;
-          train.emuText = emus.length ? emus.join(" & ") : "待公布";
-          train.emuStatus = entry.status || (emus.length ? "found" : "empty");
-        });
-        if (doc.generatedAt) $("emuUpdated").textContent = `车底更新 ${doc.generatedAt.slice(5, 16).replace("T", " ")}`;
-        else $("emuUpdated").textContent = "已读取最新车底快照";
-        render();
-        if (currentDrawerTrain && $("drawer").classList.contains("open")) openDrawer(currentDrawerTrain.code);
-      })
-      .catch(() => { $("emuUpdated").textContent = "车底快照读取失败"; $("emuUpdated").classList.add("error"); })
-      .finally(() => { btn.disabled = false; btn.textContent = "更新车底"; });
-  }
-
   function initEmuStatus() {
     if ($("emuRefreshWrap")) $("emuRefreshWrap").hidden = false;
     const emuAt = PAGE.meta && PAGE.meta.emuUpdatedAt;
-    $("emuUpdated").textContent = emuAt ? `车底更新 ${String(emuAt).slice(5, 16).replace("T", " ")}` : (TRAINS.some((t) => t.emu && t.emu.length) ? "车底按当前快照显示" : "车底未更新");
+    $("emuUpdated").textContent = emuAt ? `车底更新于 ${String(emuAt).slice(5, 16).replace("T", " ")}` : (TRAINS.some((t) => t.emu && t.emu.length) ? "车底已更新" : "车底未更新");
     const generated = PAGE.generatedAt ? String(PAGE.generatedAt).slice(5, 16).replace("T", " ") : "";
-    if (generated) $("dataUpdated").textContent = `数据 ${generated}`;
+    if (generated) $("dataUpdated").textContent = `车次更新于 ${generated}`;
   }
 
   function boot() {
@@ -1222,4 +1196,53 @@
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();
+
+(function(){
+  "use strict";
+  const KEY = "nanjingnan_theme";
+  const MODES = ["auto", "light", "dark"];
+  const LABELS = { auto: "自动", light: "浅色", dark: "深色" };
+  const root = document.documentElement;
+  const meta = document.getElementById("themeColorMeta");
+  const btn = document.getElementById("themeBtn");
+  const mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  let mode = "auto";
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (MODES.includes(saved)) mode = saved;
+  } catch (e) {}
+
+  function resolveTheme() {
+    if (mode === "dark") return "dark";
+    if (mode === "light") return "light";
+    return mq && mq.matches ? "dark" : "light";
+  }
+
+  function applyTheme() {
+    const resolved = resolveTheme();
+    root.dataset.theme = mode;
+    root.dataset.resolved = resolved;
+    if (meta) meta.content = resolved === "dark" ? "#0E1411" : "#F3F4F0";
+    if (btn) {
+      const next = LABELS[MODES[(MODES.indexOf(mode) + 1) % MODES.length]];
+      const label = `主题：${LABELS[mode]}（点击切换${next}）`;
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+    }
+  }
+
+  if (btn) {
+    btn.addEventListener("click", () => {
+      mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+      try { localStorage.setItem(KEY, mode); } catch (e) {}
+      applyTheme();
+    });
+  }
+  if (mq) {
+    const onSystemChange = () => { if (mode === "auto") applyTheme(); };
+    if (mq.addEventListener) mq.addEventListener("change", onSystemChange);
+    else if (mq.addListener) mq.addListener(onSystemChange);
+  }
+  applyTheme();
 })();
