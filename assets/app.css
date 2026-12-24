@@ -1082,14 +1082,14 @@
 
     .footer{font-size:11.5px;}
 
-    .drawer{width:100%;border-left:0;}
+    .drawer{width:100%;border-left:0;height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}
     body.drawer-open{overflow:hidden;}
-    .drawer-head{padding:18px 16px 13px;}
+    .drawer-head{padding:18px 16px 13px;flex:0 0 auto;}
     .drawer-ops{grid-template-columns:minmax(0,1fr);}
     .drawer-ops-station{grid-column:1;grid-row:2;justify-self:end;margin-top:2px;}
     .drawer-code{font-size:26px;}
     .drawer-code.long{font-size:18px;}
-    .drawer-body{padding:4px 16px 24px;}
+    .drawer-body{padding:4px 16px 32px;flex:0 0 auto;min-height:auto;overflow:visible;}
     .tl-row{grid-template-columns:58px 16px 1fr;gap:8px;min-height:56px;}
     .tl-seg{grid-template-columns:58px 16px 1fr;gap:8px;}
     .tl-seg-body::before{left:-16px;width:16px;}
@@ -1961,11 +1961,14 @@
   .fold-meta{font-size:12px;font-weight:400;color:var(--muted);letter-spacing:0;margin-left:auto;text-align:right;}
   .fold-body{padding:2px 0 14px;}
   .fold-empty{padding:8px 0 14px;color:var(--muted);font-size:12.5px;line-height:1.7;}
-  .timeline{padding-top:2px;}
-  .timeline .tl-row{padding-top:4px;}
-  .timeline .tl-row:last-child .tl-rail::before{height:12px;bottom:auto;}
-  .tl-badge.query-badge{color:var(--accent);font-weight:600;}
-  .tl-sub{overflow-wrap:anywhere;}
+  .drawer-ops-value{min-width:0;overflow-wrap:anywhere;color:inherit;}
+  .meet-row.circ-meet-row{grid-template-columns:92px minmax(0,1fr) auto;}
+  .meet-row.current{background:var(--accent-soft);}
+  .meet-right{display:inline-flex;align-items:center;gap:5px;min-width:0;}
+  .meet-code{white-space:nowrap;cursor:default;}
+  .meet-row .circ-now{margin-left:0;}
+  .meet-emu{font-family:var(--mono);font-size:13px;line-height:1.4;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .history-meet-row .emu-current-tag{margin-left:0;}
 
   .circ-meta{color:var(--muted);font-size:12px;line-height:1.7;margin:2px 0 8px;}
   .circ-source{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:3px;border:1px solid var(--accent-border);background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:10.5px;}
