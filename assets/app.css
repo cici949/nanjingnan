@@ -2186,7 +2186,7 @@
   .train-card .card-bottom{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:baseline;gap:10px;margin-top:0;padding-top:6px;border-top:1px solid #EEF1EC;font-family:var(--mono);font-size:13px;font-weight:400;color:var(--muted);letter-spacing:.01em;line-height:1.4;}
   .card-bottom .card-emu{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:13px;font-weight:400;color:var(--muted);}
   .card-bottom.unknown{letter-spacing:normal;}
-  .card-bottom.unknown .card-emu{font-family:var(--sans);color:var(--muted);letter-spacing:.08em;}
+  .card-bottom.unknown .card-emu{font-family:var(--sans);color:var(--muted);letter-spacing:0;}
   .card-bottom .card-bureau{justify-self:center;text-align:center;font-family:var(--sans);font-size:13px;font-weight:400;color:var(--muted);white-space:nowrap;letter-spacing:0;line-height:1.4;}
   .card-bottom .card-nav{justify-self:end;min-width:0;max-width:100%;text-align:right;font-family:var(--mono);font-size:13px;font-weight:400;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em;}
   .card-bottom .card-nav .arrow{color:var(--faint);padding:0 4px;font-family:var(--sans);}
@@ -2228,6 +2228,7 @@
   .card-bottom.unknown .card-emu{font-size:inherit;}
   @media (max-width:720px){
     .next-item{gap:5px;padding:2px 6px;}
+    .train-card .card-platform.unknown{font-size:12px;}
     .card-bottom .card-bureau{font-size:12px;}
     .card-bottom.unknown .card-emu{font-size:12px;}
   }
