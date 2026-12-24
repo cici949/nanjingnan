@@ -732,7 +732,6 @@
     const tags = [`<span class="train-tag status ${stopStatus(train)}">${statusLabel(train)}</span>`];
     tags.push(`<span class="train-tag role ${esc(train.role || "through")}">${roleLabel(train.role)}</span>`);
     if (train.crossDay) tags.push('<span class="train-tag crossday">跨日</span>');
-    if (train.detailSource === "history_fallback") tags.push('<span class="train-tag fallback">时刻补全</span>');
     return `<div class="train-tags">${tags.join("")}</div>`;
   }
 
