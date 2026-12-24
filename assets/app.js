@@ -40,6 +40,20 @@
     const offset = Number(day || 0);
     return offset > 0 ? `${time}+${offset}` : time;
   };
+  const fmtTimeHTML = (time, day) => {
+    if (!time) return "—";
+    const offset = Number(day || 0);
+    return offset > 0 ? `${esc(time)}<span class="daymark">+${offset}</span>` : esc(time);
+  };
+  const formatEmuValues = (values) => {
+    const parts = (Array.isArray(values) ? values : String(values || "").split("&")).map((v) => String(v || "").trim()).filter(Boolean);
+    if (!parts.length) return "UNKNOWN";
+    const parsed = parts.map((p) => p.match(/^(.+)-([0-9]+)$/));
+    if (parsed.every(Boolean) && parsed.every((p) => p[1] === parsed[0][1])) {
+      return `${parsed[0][1]}-${parsed.map((p) => p[2]).join("&")}`;
+    }
+    return parts.join("&");
+  };
   const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
   const todayIso = () => {
     const d = new Date();
@@ -51,7 +65,7 @@
   const isCross = (train) => train.status === "pass" || train.role === "pass";
   const stopStatus = (train) => (isCross(train) ? "pass" : "stop");
   const platformText = (train) => (train.platform ? `${train.platform} 站台` : "UNKNOWN");
-  const emuText = (train) => (train.emu && train.emu.length ? train.emu.join(" & ") : "UNKNOWN");
+  const emuText = (train) => formatEmuValues(train.emu);
   const roleLabel = (role) => (role === "origin" ? "始发" : role === "dest" ? "终到" : "途经");
   const statusLabel = (train) => (isCross(train) ? "跨站" : "停站");
   const fmtOffsetTime = (time, day) => (time ? `${time}${day > 0 ? `+${day}` : ""}` : "");
@@ -857,39 +871,54 @@
     return detailPromise;
   }
 
+  function drawerInfoHTML(train) {
+    const stationName = PAGE.station || "南京南";
+    const prev = train.role === "origin" ? "/" : (train.prevStation || "UNKNOWN");
+    const next = train.role === "dest" ? "/" : (train.nextStation || "UNKNOWN");
+    const rows = [
+      ["站台", train.platform || "UNKNOWN"],
+      ["路局", bureauDetailText(train)],
+      ["上一站", prev],
+      ["下一站", next]
+    ];
+    return `<div class="drawer-ops-main">${rows.map(([label, value]) =>
+      `<div class="drawer-ops-row"><span class="drawer-ops-label">${esc(label)}：</span><span class="drawer-ops-value">${esc(value)}</span></div>`
+    ).join("")}</div><span class="drawer-ops-station">${esc(stationName)}</span>`;
+  }
+
   function historyHTML(records, train) {
-    if (!records || !records.length) return '<div class="fold-empty">暂无历史车底记录</div>';
-    return `<div class="emu-history">${records.map((rec) => {
+    if (!records || !records.length) return '<div class="meet-empty">暂无历史车底记录</div>';
+    return records.map((rec) => {
       const current = rec.date === train.runDate || rec.serviceDay === train.serviceDay;
-      const emu = (rec.emu || []).join(" & ") || "UNKNOWN";
-      return `<div class="emu-history-row${current ? " current" : ""}"><span class="emu-history-date">${esc(rec.date || rec.serviceDay)}${current ? ' <span class="emu-current-tag">本趟</span>' : ""}</span><span class="emu-history-val">${esc(emu)}</span></div>`;
-    }).join("")}</div>`;
+      const dateText = rec.date ? String(rec.date).slice(5) : String(rec.serviceDay || "");
+      const emu = formatEmuValues(rec.emu || []);
+      return `<div class="meet-row history-meet-row${current ? " current" : ""}">
+        <span class="meet-time">${esc(dateText)}</span>
+        <span class="meet-emu">${esc(emu)}</span>
+        ${current ? '<span class="emu-current-tag">本趟</span>' : '<span></span>'}
+      </div>`;
+    }).join("");
   }
 
   function circulationHTML(detail) {
     const circ = detail.circulation || {};
     const nodes = circ.nodes || [];
-    const sourceText = circ.source === "official" ? "官方" : circ.source === "inferred" ? "推算" : "暂缺";
     if (!nodes.length) {
-      return `<div class="fold-empty">计划交路暂缺${detail.detailSource === "history_fallback" ? "（跨日车次由历史时刻表补全）" : ""}。</div>`;
+      return `<div class="meet-empty">计划交路暂缺${detail.detailSource === "history_fallback" ? "（跨日车次由历史时刻表补全）" : ""}。</div>`;
     }
     const currentCodes = getAllCodes(currentDrawerTrain || {});
-    return `
-      <div class="circ-meta">来源：<span class="circ-source ${esc(circ.source || "")}">${sourceText}</span>${circ.refreshAtText ? ` · 更新 ${esc(circ.refreshAtText.slice(5, 16).replace("T", " "))}` : ""}</div>
-      <div class="circ-chain">${nodes.map((node, idx) => {
-        const isCurrent = (node.codes || []).some((c) => currentCodes.includes(c)) || (node.code && currentCodes.includes(node.code));
-        const codes = (node.codes && node.codes.length ? node.codes : [node.code]).filter(Boolean).join(" / ");
-        const dayText = (d) => (d > 0 ? ` · 第${d + 1}天` : "");
-        const dayLabel = (node.startDay || 0) > 0 ? dayText(node.startDay) : "";
-        return `<div class="circ-node${isCurrent ? " current" : ""}">
-          <div class="circ-dot">${idx + 1}</div>
-          <div class="circ-body">
-            <div class="circ-codes">${esc(codes)}${isCurrent ? '<span class="circ-now">本车</span>' : ""}</div>
-            <div class="circ-route">${esc(node.startStation || "")} <span class="circ-time">${esc(node.startTime || "")}</span> <span class="arrow">→</span> ${esc(node.endStation || "")} <span class="circ-time">${esc(node.endTime || "")}</span>${esc(dayLabel)}</div>
-          </div>
-        </div>`;
-      }).join("")}</div>
-      <div class="circ-hint">交路节点只展示车次、起终站与相对时间；节点详细经停站需要额外查询对应车次时刻数据。</div>`;
+    return nodes.map((node) => {
+      const isCurrent = (node.codes || []).some((c) => currentCodes.includes(c)) || (node.code && currentCodes.includes(node.code));
+      const codes = (node.codes && node.codes.length ? node.codes : [node.code]).filter(Boolean).join("/");
+      const dayLabel = (node.startDay || 0) > 0 ? ` · 第${(node.startDay || 0) + 1}天` : "";
+      const clockText = `${node.startTime || "—"}–${node.endTime || "—"}`;
+      const routeText = `${node.startStation || ""} → ${node.endStation || ""}${dayLabel}`;
+      return `<div class="meet-row circ-meet-row${isCurrent ? " current" : ""}">
+        <span class="meet-time">${esc(clockText)}</span>
+        <span class="meet-interval">${esc(routeText)}</span>
+        <span class="meet-right">${isCurrent ? '<span class="circ-now">本车</span>' : ""}<span class="ops-code meet-code">${esc(codes)}</span></span>
+      </div>`;
+    }).join("");
   }
 
   let currentDrawerTrain = null;
@@ -906,31 +935,48 @@
     };
   }
 
+  function stopDwellMinutes(stop) {
+    if (!stop.arrive || !stop.depart) return null;
+    const arr = toMin(stop.arrive) + (Number(stop.arriveDay) || 0) * 1440;
+    const dep = toMin(stop.depart) + (Number(stop.departDay) || 0) * 1440;
+    return Math.max(0, dep - arr);
+  }
+
+  function stopBadge(stop) {
+    if (stop.isStart) return "始发";
+    if (stop.isEnd) return "终到";
+    if (stop.status === "pass") return "跨站";
+    const dwell = stopDwellMinutes(stop);
+    return dwell === null ? "停站" : `停 ${dwell} 分`;
+  }
+
   function timelineHTML(detail, train) {
     const stops = detail.stops || [];
     if (!stops.length) return '<div class="fold-empty">暂无完整经停站信息。</div>';
+    const stationName = PAGE.station || "南京南";
     return stops.map((stop) => {
-      const isQuery = stop.station === "南京南";
-      const isTerminal = stop.isStart || stop.isEnd;
-      const dotClass = isTerminal ? "terminal" : "stop";
-      const arr = stop.arrive ? fmtOffsetTime(stop.arrive, stop.arriveDay) : "";
-      const dep = stop.depart ? fmtOffsetTime(stop.depart, stop.departDay) : "";
-      let main = arr || dep;
-      let sub = stop.isStart ? "始发" : stop.isEnd ? "终到" : dep;
-      if (stop.isStart) { main = dep; sub = "始发"; }
-      else if (stop.isEnd) { main = arr; sub = "终到"; }
-      else if (arr && dep) { main = arr; sub = dep; }
-      const platform = stop.platform ? `${stop.platform} 站台` : "";
-      const wicket = stop.wicket ? `检票口 ${stop.wicket}` : "";
-      const subLine = [platform, wicket].filter(Boolean).join(" · ");
-      const dwell = arr && dep ? Math.max(0, toMin(stop.depart) - toMin(stop.arrive)) : null;
-      const badge = stop.isStart ? "始发" : stop.isEnd ? "终到" : "";
+      let main = "";
+      let sub = "";
+      if (stop.isStart) {
+        main = fmtTimeHTML(stop.depart, stop.departDay);
+        sub = "始发";
+      } else if (stop.isEnd) {
+        main = fmtTimeHTML(stop.arrive, stop.arriveDay);
+        sub = "终到";
+      } else if (stop.status === "pass") {
+        main = fmtTimeHTML(stop.ref || stop.arrive || stop.depart, stop.refDay ?? stop.arriveDay);
+        sub = "跨站";
+      } else {
+        main = fmtTimeHTML(stop.arrive, stop.arriveDay);
+        sub = fmtTimeHTML(stop.depart, stop.departDay);
+      }
+      const dotClass = (stop.isStart || stop.isEnd) ? "terminal" : (stop.status === "pass" ? "pass" : "stop");
+      const isQuery = stop.station === stationName;
       return `<div class="tl-row${isQuery ? " is-query-station" : ""}"${isQuery ? ' aria-current="true"' : ""}>
-        <div class="tl-time"><span class="main">${esc(main || "—")}</span><span class="sub">${esc(sub || "")}</span></div>
+        <div class="tl-time"><span class="main">${main}</span><span class="sub">${sub}</span></div>
         <div class="tl-rail"><span class="tl-dot ${dotClass}"></span></div>
         <div class="tl-body">
-          <div class="tl-station">${esc(stop.station)}${badge ? `<span class="tl-badge">${badge}</span>` : ""}${isQuery ? '<span class="tl-badge query-badge">当前站</span>' : ""}</div>
-          ${subLine || dwell !== null ? `<div class="tl-sub">${esc([subLine, dwell !== null ? `停 ${dwell} 分` : ""].filter(Boolean).join(" · "))}</div>` : ""}
+          <div class="tl-station">${esc(stop.station)}<span class="tl-badge">${esc(stopBadge(stop))}</span></div>
         </div>
       </div>`;
     }).join("");
@@ -945,26 +991,26 @@
     const drawer = $("drawer");
     $("drawerCode").textContent = displayCode(train);
     $("drawerCode").classList.toggle("long", displayCode(train).length > 12);
-    $("drawerOd").innerHTML = `${esc(train.origin)} <span class="t">→</span> ${esc(train.destination)}`;
-    $("drawerEmu").textContent = `车底：${emuText(train)}`;
-    const stationName = PAGE.station || "南京南";
-    $("drawerMeta").innerHTML = [
-      ["站台", train.platform ? `${train.platform} 站台` : "UNKNOWN"],
-      ["检票口", train.wicket || "UNKNOWN"],
-      ["路局", bureauDetailText(train)],
-      ["上一站", train.prevStation || (train.role === "origin" ? stationName : "UNKNOWN")],
-      ["下一站", train.nextStation || (train.role === "dest" ? stationName : "UNKNOWN")],
-      ["车型", (train.referenceModels || []).join(" / ") || "UNKNOWN"]
-    ].map(([k, v]) => `<div class="drawer-meta-item"><span class="dm-k">${esc(k)}</span><span class="dm-v">${esc(v)}</span></div>`).join("");
-    $("timelineFold").open = true;
-    $("circulationFold").open = false;
-    $("historyFold").open = false;
+    $("drawerOd").innerHTML = `${esc(train.origin)} <span class="t">${fmtTimeHTML(train.originTime, train.originDay)}</span><span class="arrow">→</span>${esc(train.destination)} <span class="t">${fmtTimeHTML(train.destTime, train.destDay)}</span>`;
+    $("drawerEmu").textContent = emuText(train);
+    $("drawerOps").innerHTML = drawerInfoHTML(train);
     $("timeline").innerHTML = '<div class="fold-empty">正在读取详情…</div>';
-    $("timelineCount").textContent = "";
     $("circSummary").textContent = "";
     $("historyCount").textContent = "";
-    $("circulationBody").innerHTML = '<div class="fold-empty">正在读取交路…</div>';
-    $("historyBody").innerHTML = '<div class="fold-empty">正在读取历史车底…</div>';
+    $("circulationBody").innerHTML = '<div class="meet-empty">正在读取交路…</div>';
+    $("historyBody").innerHTML = '<div class="meet-empty">正在读取历史车底…</div>';
+    ["circMeetBtn", "historyMeetBtn"].forEach((id) => {
+      const btn = $(id);
+      if (!btn) return;
+      btn.classList.remove("open");
+      btn.setAttribute("aria-expanded", "false");
+    });
+    ["circulationBody", "historyBody"].forEach((id) => {
+      const list = $(id);
+      if (!list) return;
+      list.hidden = true;
+      list.style.maxHeight = "";
+    });
     drawer.classList.add("open");
     drawer.inert = false;
     drawer.setAttribute("aria-hidden", "false");
@@ -973,16 +1019,13 @@
       if (currentDrawerTrain !== train) return;
       const detail = (doc.details || {})[train.code] || detailFallback(train);
       $("timeline").innerHTML = timelineHTML(detail, train);
-      $("timelineCount").textContent = detail.stops && detail.stops.length ? `${detail.stops.length} 站` : "暂无";
       $("circulationBody").innerHTML = circulationHTML(detail);
       const nodes = (detail.circulation || {}).nodes || [];
       const source = (detail.circulation || {}).source;
-      $("circSummary").textContent = nodes.length ? `${source === "official" ? "官方" : source === "inferred" ? "推算" : "UNKNOWN"} · ${nodes.length} 节点` : "暂缺";
+      const sourceText = source === "official" ? "官方" : source === "inferred" ? "推算" : "UNKNOWN";
+      $("circSummary").textContent = nodes.length ? `${sourceText} · ${nodes.length} 节点` : "暂缺";
       $("historyBody").innerHTML = historyHTML(detail.historyEmu || [], train);
       $("historyCount").textContent = (detail.historyEmu || []).length ? `${(detail.historyEmu || []).length} 条` : "暂无";
-      if (detail.startStation && detail.endStation) {
-        $("drawerOd").innerHTML = `${esc(detail.startStation)}${detail.startTime ? ` <span class="t">${esc(detail.startTime)}</span>` : ""} <span class="t">→</span> ${esc(detail.endStation)}${detail.endTime ? ` <span class="t">${esc(detail.endTime)}</span>` : ""}`;
-      }
       if (detail.nanjing && detail.nanjing.wicket && !train.wicket) {
         train.wicket = detail.nanjing.wicket;
       }
@@ -1032,6 +1075,35 @@
     renderBureauMenu();
     renderPlatformMenu();
     render();
+  }
+
+  function bindMeetPanel(btnId, listId) {
+    const btn = $(btnId);
+    const list = $(listId);
+    if (!btn || !list) return;
+    btn.addEventListener("click", () => {
+      const opening = list.hidden;
+      list.hidden = !opening;
+      if (opening) {
+        const row = list.querySelector(".meet-row");
+        if (row) list.style.maxHeight = `${row.offsetHeight * 5 + 2}px`;
+      }
+      btn.classList.toggle("open", opening);
+      btn.setAttribute("aria-expanded", String(opening));
+    });
+    let accum = 0;
+    list.addEventListener("wheel", (e) => {
+      const row = list.querySelector(".meet-row");
+      if (!row) return;
+      const rowH = row.offsetHeight;
+      if (list.scrollHeight <= list.clientHeight + 1) return;
+      e.preventDefault();
+      accum += e.deltaY;
+      if (Math.abs(accum) < 18) return;
+      const dir = Math.sign(accum);
+      accum = 0;
+      list.scrollTop += dir * rowH * 3;
+    }, { passive: false });
   }
 
   function bindEvents() {
@@ -1166,6 +1238,8 @@
     bindSingleWheel(bureauList, ".station-option", 3);
     bindSingleWheel(platformList, ".date-option", 3);
     bindSingleWheel(stationSuggestList, ".station-option", 3);
+    bindMeetPanel("circMeetBtn", "circulationBody");
+    bindMeetPanel("historyMeetBtn", "historyBody");
     buildTimeLists();
     buildDateLists();
   }
