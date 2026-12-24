@@ -1629,7 +1629,7 @@
     align-items:center;
     gap:1px;
     padding:1px;
-    width:76px;
+    width:106px;
     height:32px;
     border:1px solid var(--accent-border);
     border-radius:8px;
@@ -1658,6 +1658,11 @@
     outline-offset:1px;
   }
   .reset-icon-btn svg{width:15px;height:15px;display:block;}
+  .theme-btn .theme-ico{display:none;width:15px;height:15px;flex:0 0 auto;}
+  html[data-theme="auto"] .theme-btn .theme-ico-auto,
+  html:not([data-theme]) .theme-btn .theme-ico-auto{display:block;}
+  html[data-theme="light"] .theme-btn .theme-ico-light{display:block;}
+  html[data-theme="dark"] .theme-btn .theme-ico-dark{display:block;}
   .help-dialog{
     width:calc(100vw - 32px);
     max-width:760px;
@@ -2226,3 +2231,60 @@
     .card-bottom .card-bureau{font-size:12px;}
     .card-bottom.unknown .card-emu{font-size:12px;}
   }
+
+  /* ===== 主题模式（自动/浅色/深色） ===== */
+  html[data-resolved="dark"]{
+    --bg:#0E1411;
+    --surface:#151D19;
+    --surface-2:#1B2521;
+    --ink:#E7EFEA;
+    --muted:#A7B5AE;
+    --faint:#7E8D85;
+    --line:#2C3933;
+    --line-strong:#42554C;
+    --accent:#67CBBB;
+    --accent-soft:#163832;
+    --accent-border:#2E6A60;
+    --warn:#E2A54B;
+    --pass:#8F9C95;
+    color-scheme:dark;
+  }
+  html[data-resolved="dark"],
+  html[data-resolved="dark"] body{background:var(--bg);color:var(--ink);}
+  html[data-resolved="dark"] .control-card{box-shadow:0 1px 2px rgba(0,0,0,.30),0 12px 30px rgba(0,0,0,.22);}
+  html[data-resolved="dark"] .skip-link{background:#0B6E63;color:#F5FBF8;}
+  html[data-resolved="dark"] .seg button:hover,
+  html[data-resolved="dark"] .chip:hover{background:#22312B;color:var(--ink);}
+  html[data-resolved="dark"] .train-card:hover{background:#1B2622;}
+  html[data-resolved="dark"] .train-tag.benchmark,
+  html[data-resolved="dark"] .circ-source.inferred{background:#3B2B14;border-color:#765929;color:#F0C97A;}
+  html[data-resolved="dark"] .train-tag.line,
+  html[data-resolved="dark"] .train-tag.line.native,
+  html[data-resolved="dark"] .train-tag.line.cross{background:#17352F;border-color:#2E6A60;color:var(--accent);}
+  html[data-resolved="dark"] .train-tag.status.pass{background:#202824;border-color:var(--line-strong);color:var(--muted);}
+  html[data-resolved="dark"] .train-tag.role{background:#1B2521;border-color:var(--line);color:var(--muted);}
+  html[data-resolved="dark"] .train-tag.role.origin{background:#17324F;border-color:#2F5E8C;color:#A9CDF5;}
+  html[data-resolved="dark"] .train-tag.role.through{background:#3B2B14;border-color:#765929;color:#F0C97A;}
+  html[data-resolved="dark"] .train-tag.role.dest{background:#3E2028;border-color:#7B3948;color:#F2B6C2;}
+  html[data-resolved="dark"] .train-tag.crossday{background:#2E2140;border-color:#5D427B;color:#D6B8F5;}
+  html[data-resolved="dark"] .train-tag.fallback{background:#202824;border-color:var(--line);color:var(--muted);}
+  html[data-resolved="dark"] .train-card .card-bottom,
+  html[data-resolved="dark"] .card-bottom{border-top-color:var(--line);}
+  html[data-resolved="dark"] .empty{background:rgba(255,255,255,.04);}
+  html[data-resolved="dark"] .tl-row.is-query-station{background:linear-gradient(90deg,rgba(103,203,187,.12),rgba(103,203,187,.03));}
+  html[data-resolved="dark"] .next-item:hover{background:var(--accent-soft);}
+  html[data-resolved="dark"] .top-actions .help-btn:hover{background:var(--accent-soft);color:var(--accent);}
+  html[data-resolved="dark"] .station-clear:hover{color:var(--ink);}
+  html[data-resolved="dark"] .help-lede{background:#332A16;border-color:#6E5728;color:#E6CC98;}
+  html[data-resolved="dark"] .help-lede strong{color:#F4DFB2;}
+  html[data-resolved="dark"] .help-step-no{color:#0C1A16;}
+  html[data-resolved="dark"] .noscript{background:#332A16;border-color:#6E5728;color:#E6CC98;}
+  html[data-resolved="dark"] .data-notice{background:#332A16;border-color:#6E5728;color:#E6CC98;}
+  html[data-resolved="dark"] .data-notice a{color:#F0C97A;}
+  html[data-resolved="dark"] .date-menu,
+  html[data-resolved="dark"] .station-menu,
+  html[data-resolved="dark"] .time-menu,
+  html[data-resolved="dark"] .station-suggest-menu{box-shadow:0 12px 30px rgba(0,0,0,.45);}
+  html[data-resolved="dark"] .drawer{box-shadow:-18px 0 44px rgba(0,0,0,.45);}
+  html[data-resolved="dark"] .help-dialog{box-shadow:0 24px 70px rgba(0,0,0,.55);}
+  html[data-resolved="dark"] .help-dialog::backdrop{background:rgba(0,0,0,.58);}
