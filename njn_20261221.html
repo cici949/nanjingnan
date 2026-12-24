@@ -7,14 +7,31 @@
 <link rel="icon" type="image/png" sizes="64x64" href="./assets/favicon.png?v=round20261222">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=round20261222">
 <meta name="description" content="南京南站每日经停车次、到发时刻、站台、车底与计划交路查询；数据来自公开铁路信息，仅供查询参考。">
-<meta name="theme-color" content="#F3F4F0">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" id="themeColorMeta" content="#F3F4F0">
+<script>
+(function(){
+  try{
+    var m = localStorage.getItem("nanjingnan_theme") || "auto";
+    if (m !== "auto" && m !== "light" && m !== "dark") m = "auto";
+    var dark = m === "dark" || (m === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = m;
+    document.documentElement.dataset.resolved = dark ? "dark" : "light";
+    var meta = document.getElementById("themeColorMeta");
+    if (meta) meta.content = dark ? "#0E1411" : "#F3F4F0";
+  }catch(e){
+    document.documentElement.dataset.theme = "auto";
+    document.documentElement.dataset.resolved = "light";
+  }
+})();
+</script>
 <meta property="og:title" content="南京南站运行查询">
 <meta property="og:description" content="南京南站每日经停车次、到发时刻、站台、车底与计划交路查询。">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://miaoda.feishu.cn">
 <link rel="preconnect" href="https://sf3-scmcdn-cn.feishucdn.com" crossorigin>
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap">
-<link rel="stylesheet" href="./assets/app.css?v=e8af7be37c">
+<link rel="stylesheet" href="./assets/app.css?v=e40daa417d">
 </head>
 <body>
 <a class="skip-link" href="#results">跳到车次列表</a>
@@ -32,9 +49,13 @@
             <span class="emu-updated" id="emuUpdated">车底未更新</span>
             <span class="emu-updated" id="dataUpdated"></span>
           </div>
-          <button type="button" class="emu-refresh-btn" id="emuRefreshBtn">更新车底</button>
         </div>
         <div class="top-actions">
+          <button type="button" class="help-btn theme-btn" id="themeBtn" aria-label="主题切换：自动" title="主题：自动（点击切换浅色）">
+            <svg class="theme-ico theme-ico-auto" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>
+            <svg class="theme-ico theme-ico-light" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="2.8" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.2v1.8M8 13v1.8M1.2 8H3M13 8h1.8M3.2 3.2l1.3 1.3M11.5 11.5l1.3 1.3M12.8 3.2l-1.3 1.3M4.5 11.5l-1.3 1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            <svg class="theme-ico theme-ico-dark" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 9.7A5.8 5.8 0 0 1 6.3 2.8 5.8 5.8 0 1 0 13.2 9.7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </button>
           <button type="button" class="help-btn" id="helpBtn" aria-haspopup="dialog" aria-controls="helpDialog" aria-label="打开使用说明" title="使用说明">?</button>
           <button type="button" class="help-btn reset-icon-btn" id="resetBtn" aria-label="重置筛选" title="重置筛选">
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M13 3v3h-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -319,8 +340,8 @@
         <div class="help-caption"><strong>类型、车种：</strong>默认全部选中，表示不限制；点一下取消该条件，再点恢复。全部取消时没有车次，可用顶部重置按钮恢复。</div>
         <div class="help-grid">
           <div class="help-term"><strong>路局</strong><span>列车担当的铁路局集团，来自车次完整时刻信息。</span></div>
-          <div class="help-term"><strong>站台</strong><span>南京南站站台号；缺失时显示“待公布”，不保证最终站台不变。</span></div>
-          <div class="help-term"><strong>车底</strong><span>列车使用的动车组编号；当天逐步公布，暂无时显示“待公布”。</span></div>
+          <div class="help-term"><strong>站台</strong><span>南京南站站台号；缺失时显示“UNKNOWN”，不保证最终站台不变。</span></div>
+          <div class="help-term"><strong>车底</strong><span>列车使用的动车组编号；当天逐步公布，暂无时显示“UNKNOWN”。</span></div>
           <div class="help-term"><strong>计划交路</strong><span>同一车底计划衔接的车次链，含官方与推算来源标记；不包含各交路节点的详细经停站。</span></div>
           <div class="help-term"><strong>历史车底</strong><span>这趟车最近若干运行日的车底记录，按运行日倒序展示。</span></div>
           <div class="help-term"><strong>车站序列</strong><span>这趟车全程实际办客停站，不含跨越站、不含站间运行数据。</span></div>
@@ -330,13 +351,24 @@
     </details>
 
     <details class="help-section">
+      <summary>显示和数据更新</summary>
+      <div class="help-section-body">
+        <ul class="help-list">
+          <li><strong>切换主题：</strong>右上角主题按钮可在“自动、浅色、深色”之间切换；自动会跟随电脑或手机的显示设置，选择会被记住。</li>
+          <li><strong>查看最新数据：</strong>页面显示的是已经发布的数据，右上角会写明车底和车次更新时间。车底由后台采集任务逐步补全，如果新一天的数据刚发布或车底有更新，刷新浏览器页面即可。</li>
+          <li><strong>显示 UNKNOWN：</strong>表示该车次的站台、路局或车底暂时没有查到，不影响查看停站、时间和交路。</li>
+          <li><strong>手机上使用：</strong>点页面顶部的“筛选”按钮展开条件；点车次后，详情会以全屏方式打开。</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="help-section">
       <summary>常见问题</summary>
       <div class="help-section-body">
         <ul class="help-list">
           <li><strong>搜不到某趟车</strong>：可能当天不运行，或被时间、经停站、路局、站台、类型、车种筛选挡住。</li>
-          <li><strong>站台/车底显示“待公布”</strong>：当前数据源尚未提供或当天还未公布，不影响查看车次与时刻。</li>
+          <li><strong>站台/路局/车底显示“UNKNOWN”</strong>：当前数据源尚未提供或当天还未公布，不影响查看车次与时刻。</li>
           <li><strong>计划交路显示“暂缺”</strong>：昨日跨午夜车次从历史时刻表补全，交路节点暂不可用。</li>
-          <li><strong>更新车底</strong>：重新读取最新车底快照文件；车底由后台采集任务逐步补全。</li>
           <li><strong>手机上找不到筛选</strong>：点顶部“筛选”展开全部筛选条件。</li>
         </ul>
       </div>
@@ -350,6 +382,6 @@
 <script>
 const DATA = window.__PAGE_DATA__;
 </script>
-<script src="./assets/app.js?v=e8af7be37c"></script>
+<script src="./assets/app.js?v=e40daa417d"></script>
 </body>
 </html>
