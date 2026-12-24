@@ -31,7 +31,7 @@
 <link rel="preconnect" href="https://miaoda.feishu.cn">
 <link rel="preconnect" href="https://sf3-scmcdn-cn.feishucdn.com" crossorigin>
 <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap">
-<link rel="stylesheet" href="./assets/app.css?v=b3bd2da71f">
+<link rel="stylesheet" href="./assets/app.css?v=5df2eab01d">
 </head>
 <body>
 <a class="skip-link" href="#results">跳到车次列表</a>
@@ -291,21 +291,25 @@
     </div>
     <div class="drawer-od" id="drawerOd"></div>
     <div class="drawer-emu" id="drawerEmu"></div>
-    <div class="drawer-meta" id="drawerMeta"></div>
+    <div class="drawer-ops" id="drawerOps"></div>
+    <div class="drawer-meet">
+      <button type="button" class="drawer-meet-btn" id="circMeetBtn" aria-expanded="false">
+        <span class="meet-label"><span class="meet-text">计划交路</span><span class="meet-count" id="circSummary"></span></span>
+        <span class="chev meet-chev" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none"><path d="M2.25 4.5 6 8.25 9.75 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </button>
+      <div class="drawer-meet-list" id="circulationBody" hidden></div>
+    </div>
+    <div class="drawer-meet">
+      <button type="button" class="drawer-meet-btn" id="historyMeetBtn" aria-expanded="false">
+        <span class="meet-label"><span class="meet-text">历史车底</span><span class="meet-count" id="historyCount"></span></span>
+        <span class="chev meet-chev" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none"><path d="M2.25 4.5 6 8.25 9.75 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </button>
+      <div class="drawer-meet-list" id="historyBody" hidden></div>
+    </div>
   </div>
   <div class="drawer-body" id="drawerBody">
-    <details class="drawer-fold" id="timelineFold" open>
-      <summary><span>车站序列</span><span class="fold-meta" id="timelineCount"></span></summary>
-      <div class="timeline" id="timeline"></div>
-    </details>
-    <details class="drawer-fold" id="circulationFold">
-      <summary><span>计划交路</span><span class="fold-meta" id="circSummary"></span></summary>
-      <div class="fold-body" id="circulationBody"></div>
-    </details>
-    <details class="drawer-fold" id="historyFold">
-      <summary><span>历史车底</span><span class="fold-meta" id="historyCount"></span></summary>
-      <div class="fold-body" id="historyBody"></div>
-    </details>
+    <div class="timeline-head"><span>车站序列</span></div>
+    <div class="timeline" id="timeline"></div>
   </div>
 </aside>
 
@@ -382,6 +386,6 @@
 <script>
 const DATA = window.__PAGE_DATA__;
 </script>
-<script src="./assets/app.js?v=b3bd2da71f"></script>
+<script src="./assets/app.js?v=5df2eab01d"></script>
 </body>
 </html>
